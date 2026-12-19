@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>matchfinder® — Pakistan football clubs</title>
+<meta name="claude:search" content="A working web app where football clubs register with a unique club name and city, log in, post when they are free to play, search other clubs by city and date, send match challenges, and accept or decline them. Runs in demo mode in the browser or against a Supabase backend. Minimal black, white and lime design with a 3D football.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&display=swap">
+<style>
+:root{--bg:#f5f5f1;--fg:#0b0b0b;--mut:#6d6d68;--acc:#b8f000;--line:rgba(0,0,0,.18);--card:rgba(0,0,0,.04);--bad:#c0392b;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b0b0b;--fg:#f5f5f1;--mut:#8d8d86;--line:rgba(255,255,255,.2);--card:rgba(255,255,255,.06);--bad:#ff7b6b}}
+:root[data-theme="dark"]{--bg:#0b0b0b;--fg:#f5f5f1;--mut:#8d8d86;--line:rgba(255,255,255,.2);--card:rgba(255,255,255,.06);--bad:#ff7b6b}
+:root[data-theme="light"]{--bg:#f5f5f1;--fg:#0b0b0b;--mut:#6d6d68;--line:rgba(0,0,0,.18);--card:rgba(0,0,0,.04);--bad:#c0392b}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"Inter Tight",system-ui,sans-serif;line-height:1.4}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 5vw;background:var(--bg);border-bottom:1px solid var(--line)}
+header .logo{font-weight:800;letter-spacing:-.03em;font-size:1.2rem;margin-right:auto}
+button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--fg);padding:9px 16px;border-radius:99px;font-weight:600}
+button:hover{border-color:var(--fg)}button.on{background:var(--fg);color:var(--bg)}
+button.p{background:var(--acc);color:#0b0b0b;border-color:var(--acc)}button.d{color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+.badge{background:var(--acc);color:#0b0b0b;border-radius:99px;padding:0 7px;font-size:.75rem;margin-left:6px}
+main{padding:0 5vw 10vh;max-width:1100px;margin:0 auto}
+#hero{position:relative;padding:9vh 0 5vh;overflow:hidden}
+#hero h1{font-weight:800;font-size:clamp(2.8rem,10vw,8rem);line-height:.9;letter-spacing:-.045em;margin:0 0 20px;position:relative;z-index:1}
+#hero h1 em{font-style:normal;color:var(--acc)}#hero p{color:var(--mut);max-width:36ch;position:relative;z-index:1}
+#hero .act{display:flex;gap:10px;flex-wrap:wrap;position:relative;z-index:1}
+#gl{position:absolute;right:-4%;top:0;width:55%;height:100%;pointer-events:none}
+h2{font-size:clamp(1.6rem,4vw,2.6rem);letter-spacing:-.03em;margin:30px 0 14px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+input,select,textarea{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc)}
+.row{display:grid;grid-template-columns:1.2fr 1.4fr auto;gap:12px;align-items:center;border-top:1px solid var(--line);padding:16px 0}
+.row h3{margin:0;font-size:1.25rem;letter-spacing:-.02em}small,.mut{color:var(--mut)}small{display:block}
+.comp{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}.comp textarea{flex:1;min-width:200px}
+.tag{font-size:.75rem;padding:2px 10px;border-radius:99px;border:1px solid var(--line)}.tag.accepted{background:var(--acc);color:#0b0b0b;border-color:var(--acc)}.tag.declined{color:var(--bad);border-color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+.form{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.form label{display:grid;gap:4px;font-size:.8rem;color:var(--mut)}
+.empty{color:var(--mut);padding:24px 0;border-top:1px solid var(--line)}
+.hidden{display:none!important}
+#auth{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+#auth .box{background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:24px;width:min(420px,100%);display:grid;gap:10px}
+#auth .tabs{display:flex;gap:8px}
+#msg{color:var(--bad);font-size:.9rem;min-height:1.2em}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:12px 20px;border-radius:99px;z-index:20;font-weight:600;max-width:90vw}
+#demo{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin:16px 0;font-size:.9rem;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#demo span{flex:1;min-width:220px;color:var(--mut)}
+@media (max-width:700px){.row{grid-template-columns:1fr}#gl{opacity:.35;width:80%}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">matchfinder®</div>
+  <button data-v="find" class="on">Find a match</button>
+  <button data-v="club">My club</button>
+  <button data-v="inbox">Challenges<span id="bd" class="badge hidden">0</span></button>
+  <button id="authBtn" class="p">Log in</button>
+</header>
+<main>
+  <section id="hero">
+    <canvas id="gl"></canvas>
+    <h1>find a match.<br><em>any club.</em></h1>
+    <p>Register your football club, post when you are free, and challenge teams near you.</p>
+    <div class="act"><button class="p" id="heroReg">Register your club</button><button id="heroFind">Browse teams</button></div>
+  </section>
+  <div id="demo" class="hidden"><span><b>Demo mode.</b> Data is saved only in this browser. Connect a backend to share between clubs.</span><button id="seed">Load sample clubs</button><button id="reset" class="d">Reset demo data</button></div>
+
+  <section id="v-find">
+    <h2>Teams available</h2>
+    <div class="filters"><input id="q" placeholder="Search club or city"><select id="fc"><option value="">All cities</option></select><input id="fd" type="date"><button id="fclr">Clear</button></div>
+    <div id="list"></div>
+  </section>
+
+  <section id="v-club" class="hidden">
+    <h2>My club</h2><div id="clubBody"></div>
+  </section>
+
+  <section id="v-inbox" class="hidden">
+    <h2>Challenges</h2><div id="inboxBody"></div>
+  </section>
+</main>
+
+<div id="auth" class="hidden"><div class="box">
+  <div class="tabs"><button id="tReg" class="on">Register club</button><button id="tLog">Log in</button><button id="xAuth" style="margin-left:auto" aria-label="Close">✕</button></div>
+  <input id="aName" placeholder="Club name (unique)" maxlength="40"><input id="aCity" placeholder="City">
+  <input id="aMail" type="email" placeholder="Email" autocomplete="email"><input id="aPass" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
+  <div id="msg"></div><button class="p" id="aGo">Create club</button>
+</div></div>
+<div id="toast" class="hidden"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ====== SET THESE to use a real shared backend (Supabase). Leave empty for demo mode. ======
+var CONFIG={url:"https://supabase.co",key:"sb_publishable_8aWi5bpttH1cxhhlfTsNAg_GLLFrH_j"};
+// ============================================================================================
+var LIVE=!!(CONFIG.url&&CONFIG.key);
+var $=function(s){return document.querySelector(s)};
+var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
+var uid=function(){return(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random())};
+var today=function(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+var fmt=function(d){return new Date(d+"T00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})};
+var toastT;function toast(m){var t=$("#toast");t.textContent=m;t.classList.remove("hidden");clearTimeout(toastT);toastT=setTimeout(function(){t.classList.add("hidden")},3200)}
+
+// ---------- storage helpers (never crash if storage is blocked) ----------
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+
+// ---------- DEMO driver (localStorage) ----------
+var S=(function(){var b={users:[],clubs:[],club_private:[],slots:[],challenges:[],session:null};try{return Object.assign(b,JSON.parse(lsGet("mf_demo_v1")||"{}"))}catch(e){return b}})();
+var save=function(){lsSet("mf_demo_v1",JSON.stringify(S))};
+async function hash(s){var b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("mf:"+s));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,"0")}).join("")}
+var taken=function(n){return S.clubs.some(function(c){return c.name.toLowerCase()===n.toLowerCase()})};
+var demo={
+  sel:async function(t){return S[t].slice()},
+  ins:async function(t,r){if(t==="clubs"&&taken(r.name))throw Error("That club name is already taken.");r=Object.assign({id:uid(),created_at:new Date().toISOString()},r);S[t].push(r);save();return r},
+  upd:async function(t,id,p){var r=S[t].find(function(x){return x.id===id});if(!r)throw Error("Not found");Object.assign(r,p);save();return r},
+  del:async function(t,id){S[t]=S[t].filter(function(x){return x.id!==id});if(t==="slots")S.challenges=S.challenges.filter(function(c){return c.slot_id!==id});save()},
+  auth:{
+    me:function(){return S.session},
+    up:async function(email,pw,name,city){email=email.toLowerCase();if(S.users.some(function(u){return u.email===email}))throw Error("That email is already registered.");if(taken(name))throw Error("That club name is already taken.");var id=uid();S.users.push({id:id,email:email,h:await hash(email+pw)});S.clubs.push({id:id,name:name,city:city,created_at:new Date().toISOString()});S.session={id:id,email:email};save()},
+    "in":async function(email,pw){email=email.toLowerCase();var u=S.users.find(function(x){return x.email===email});if(!u||u.h!==await hash(email+pw))throw Error("Wrong email or password.");S.session={id:u.id,email:email};save()},
+    out:function(){S.session=null;save()}
+  }
+};
+
+// ---------- LIVE driver (Supabase REST) ----------
+var SES=null;try{SES=JSON.parse(lsGet("mf_live")||"null")}catch(e){}
+async function rq(path,opt){opt=opt||{};var r=await fetch(CONFIG.url+path,{method:opt.method||"GET",headers:Object.assign({apikey:CONFIG.key,Authorization:"Bearer "+(SES&&SES.token||CONFIG.key),"Content-Type":"application/json"},opt.headers||{}),body:opt.body?JSON.stringify(opt.body):undefined});
+  var tx=await r.text(),j=null;try{j=tx?JSON.parse(tx):null}catch(e){}
+  if(!r.ok){if(r.status===401&&SES){live.auth.out()}var m=j&&(j.msg||j.message||j.error_description)||"Request failed ("+r.status+")";throw Error(r.status===409?"That club name is already taken.":m)}return j}
+var live={
+  sel:function(t){return rq("/rest/v1/"+t+"?select=*")},
+  ins:async function(t,r){return(await rq("/rest/v1/"+t,{method:"POST",headers:{Prefer:"return=representation"},body:r}))[0]},
+  upd:async function(t,id,p){return(await rq("/rest/v1/"+t+"?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=representation"},body:p}))[0]},
+  del:function(t,id){return rq("/rest/v1/"+t+"?id=eq."+id,{method:"DELETE"})},
+  auth:{
+    me:function(){return SES},
+    up:async function(email,pw,name,city){
+      var ex=await rq("/rest/v1/clubs?select=id&name=ilike."+encodeURIComponent(name.replace(/[%_*]/g,"")));
+      if(ex.length&&ex[0].id)throw Error("That club name is already taken.");
+      var j=await rq("/auth/v1/signup",{method:"POST",body:{email:email,password:pw}});
+      if(!j.access_token)throw Error("Email confirmation is ON in Supabase. Turn it off (Authentication settings) for this app, then register again.");
+      SES={token:j.access_token,id:j.user.id,email:email};lsSet("mf_live",JSON.stringify(SES));
+      await live.ins("clubs",{id:j.user.id,name:name,city:city});
+    },
+    "in":async function(email,pw){var j=await rq("/auth/v1/token?grant_type=password",{method:"POST",body:{email:email,password:pw}});SES={token:j.access_token,id:j.user.id,email:email};lsSet("mf_live",JSON.stringify(SES))},
+    out:function(){SES=null;lsSet("mf_live","null")}
+  }
+};
+var D=LIVE?live:demo;
+
+// ---------- app state ----------
+var st={view:"find",user:null,clubs:[],slots:[],ch:[],priv:null,open:null,msg:""};
+var club=function(id){return st.clubs.find(function(c){return c.id===id})||{name:"Unknown club",city:""}};
+async function refresh(){
+  st.user=D.auth.me();
+  try{var r=await Promise.all([D.sel("clubs"),D.sel("slots"),D.sel("challenges")]);st.clubs=r[0];st.slots=r[1];st.ch=r[2];
+    var p=st.user?await D.sel("club_private"):[];st.priv=st.user&&p.find(function(x){return x.id===st.user.id})||null}
+  catch(e){toast(e.message)}
+  draw();
+}
+function need(){if(!st.user){openAuth("reg");toast("Register or log in first.");return false}return true}
+
+// ---------- drawing ----------
+function draw(){
+  var u=st.user,mine=u?st.ch.filter(function(c){return c.to_club===u.id&&c.status==="pending"}).length:0;
+  $("#authBtn").textContent=u?"Log out":"Log in";$("#authBtn").className=u?"":"p";
+  var bd=$("#bd");bd.textContent=mine;bd.classList.toggle("hidden",!mine);
+  $("#hero").classList.toggle("hidden",!!u||st.view!=="find");
+  $("#demo").classList.toggle("hidden",LIVE);
+  document.querySelectorAll("[data-v]").forEach(function(b){b.classList.toggle("on",b.dataset.v===st.view)});
+  ["find","club","inbox"].forEach(function(v){$("#v-"+v).classList.toggle("hidden",v!==st.view)});
+  var fc=$("#fc"),cur=fc.value,cities=Array.from(new Set(st.clubs.map(function(c){return c.city}))).sort();
+  fc.innerHTML='<option value="">All cities</option>'+cities.map(function(c){return'<option>'+esc(c)+'</option>'}).join("");fc.value=cities.indexOf(cur)>-1?cur:"";
+  drawFind();drawClub();drawInbox();
+}
+function drawFind(){
+  var q=$("#q").value.trim().toLowerCase(),c=$("#fc").value,d=$("#fd").value,t=today();
+  var rows=st.slots.filter(function(s){var cl=club(s.club_id);return !s.taken&&s.day>=t&&(!c||cl.city===c)&&(!d||s.day===d)&&(!q||(cl.name+" "+cl.city).toLowerCase().indexOf(q)>-1)})
+    .sort(function(a,b){return(a.day+a.time).localeCompare(b.day+b.time)});
+  $("#list").innerHTML=rows.length?rows.map(function(s){var cl=club(s.club_id),own=st.user&&s.club_id===st.user.id;
+    return'<div class="row"><div><h3>'+esc(cl.name)+'</h3><small>'+esc(cl.city)+'</small></div><div>'+fmt(s.day)+' · '+esc(s.time)+(s.note?'<small>'+esc(s.note)+'</small>':'')+'</div>'+
+    (own?'<span class="tag">Your slot</span>':'<button class="p" data-ch="'+s.id+'">Challenge</button>')+
+    (st.open===s.id?'<div class="comp"><textarea id="cm" rows="2" placeholder="Message (optional): ground, kit, players…">'+esc(st.msg)+'</textarea><button class="p" data-send="'+s.id+'">Send challenge</button><button data-cancel="1">Cancel</button></div>':'')+'</div>'}).join("")
+    :'<div class="empty">No open slots match. '+(st.slots.length?'Try clearing the filters.':'Be the first: register your club and post when you are free.')+'</div>';
+}
+function drawClub(){
+  var b=$("#clubBody"),u=st.user;
+  if(!u){b.innerHTML='<div class="empty">Log in to manage your club.</div>';return}
+  var me=club(u.id),sl=st.slots.filter(function(s){return s.club_id===u.id}).sort(function(a,b){return(a.day+a.time).localeCompare(b.day+b.time)});
+  var focus=document.activeElement&&document.activeElement.id;
+  if(b.dataset.u===u.id&&b.querySelector("#pCity")){ // keep inputs, refresh slot list only
+    $("#slotList").innerHTML=slotRows(sl);return}
+  b.dataset.u=u.id;
+  b.innerHTML='<div class="card"><h3 style="margin:0 0 10px">'+esc(me.name)+'</h3><div class="form"><label>City<input id="pCity" value="'+esc(me.city)+'"></label><label>Contact phone (shared only when a match is agreed)<input id="pPhone" type="tel" value="'+esc(st.priv&&st.priv.phone||"")+'" placeholder="03xx xxxxxxx"></label><button class="p" id="pSave">Save</button></div></div>'+
+   '<div class="card"><h3 style="margin:0 0 10px">Post when you are free</h3><div class="form"><label>Date<input id="sDay" type="date" min="'+today()+'"></label><label>Kick-off time<input id="sTime" type="time"></label><label>Note<input id="sNote" placeholder="Ground, 11-a-side…" maxlength="80"></label><button class="p" id="sAdd">Add slot</button></div></div>'+
+   '<h3>Your slots</h3><div id="slotList">'+slotRows(sl)+'</div>';
+}
+function slotRows(sl){return sl.length?sl.map(function(s){return'<div class="row" style="grid-template-columns:1fr auto auto"><div>'+fmt(s.day)+' · '+esc(s.time)+(s.note?'<small>'+esc(s.note)+'</small>':'')+'</div><span class="tag '+(s.taken?"accepted":"")+'">'+(s.taken?"Match agreed":"Open")+'</span><button class="d" data-delslot="'+s.id+'">Delete</button></div>'}).join(""):'<div class="empty">No slots yet.</div>'}
+function chRow(c,inc){var s=st.slots.find(function(x){return x.id===c.slot_id}),o=club(inc?c.from_club:c.to_club),ph=c.status==="accepted"?(inc?c.from_phone:c.to_phone):"";
+  return'<div class="row"><div><h3>'+esc(o.name)+'</h3><small>'+esc(o.city)+'</small></div><div>'+(s?fmt(s.day)+" · "+esc(s.time):"Slot removed")+(c.message?'<small>“'+esc(c.message)+'”</small>':'')+(ph?'<small><b>Call: '+esc(ph)+'</b></small>':'')+'</div><div>'+
+  (inc&&c.status==="pending"?'<button class="p" data-acc="'+c.id+'">Accept</button> <button class="d" data-dec="'+c.id+'">Decline</button>':'<span class="tag '+c.status+'">'+c.status+'</span>'+(!inc&&c.status==="pending"?' <button class="d" data-cx="'+c.id+'">Cancel</button>':''))+'</div></div>'}
+function drawInbox(){
+  var b=$("#inboxBody"),u=st.user;if(!u){b.innerHTML='<div class="empty">Log in to see your challenges.</div>';return}
+  var inc=st.ch.filter(function(c){return c.to_club===u.id}),out=st.ch.filter(function(c){return c.from_club===u.id});
+  b.innerHTML='<h3>Received</h3>'+(inc.length?inc.map(function(c){return chRow(c,true)}).join(""):'<div class="empty">Nothing yet.</div>')+'<h3 style="margin-top:28px">Sent</h3>'+(out.length?out.map(function(c){return chRow(c,false)}).join(""):'<div class="empty">You have not challenged anyone.</div>');
+}
+
+// ---------- actions ----------
+async function act(fn){try{await fn()}catch(e){toast(e.message||"Something went wrong")}await refresh()}
+document.addEventListener("click",function(e){
+  var t=e.target.closest("button");if(!t)return;var d=t.dataset;
+  if(d.v){st.view=d.v;if(d.v!=="find"&&!st.user){openAuth("log")}draw();return}
+  if(d.ch){if(!need())return;st.open=d.ch;st.msg="";draw();var m=$("#cm");if(m)m.focus();return}
+  if(d.cancel){st.open=null;draw();return}
+  if(d.send)act(async function(){if(!st.priv||!st.priv.phone){st.view="club";throw Error("Add your contact phone in My club first.")}
+    var s=st.slots.find(function(x){return x.id===d.send});if(!s||s.taken)throw Error("That slot is no longer open.");
+    if(st.ch.some(function(c){return c.slot_id===s.id&&c.from_club===st.user.id&&c.status==="pending"}))throw Error("You already challenged for this slot.");
+    await D.ins("challenges",{from_club:st.user.id,to_club:s.club_id,slot_id:s.id,message:st.msg.slice(0,200),from_phone:st.priv.phone,status:"pending"});st.open=null;st.view="inbox";toast("Challenge sent.")});
+  if(d.acc)act(async function(){if(!st.priv||!st.priv.phone){st.view="club";throw Error("Add your contact phone in My club first.")}
+    var c=st.ch.find(function(x){return x.id===d.acc});var s=st.slots.find(function(x){return x.id===c.slot_id});if(!s||s.taken)throw Error("That slot is no longer open.");
+    await D.upd("challenges",c.id,{status:"accepted",to_phone:st.priv.phone});await D.upd("slots",s.id,{taken:true});
+    for(var o of st.ch.filter(function(x){return x.slot_id===s.id&&x.status==="pending"&&x.id!==c.id}))await D.upd("challenges",o.id,{status:"declined"});toast("Match agreed. Call them to confirm.")});
+  if(d.dec)act(function(){return D.upd("challenges",d.dec,{status:"declined"})});
+  if(d.cx)act(function(){return D.del("challenges",d.cx)});
+  if(d.delslot)act(function(){return D.del("slots",d.delslot)});
+  if(t.id==="pSave")act(async function(){var city=$("#pCity").value.trim(),ph=$("#pPhone").value.trim();if(!city)throw Error("City is required.");if(ph.replace(/\D/g,"").length<7)throw Error("Enter a valid phone number.");
+    await D.upd("clubs",st.user.id,{city:city});if(st.priv)await D.upd("club_private",st.user.id,{phone:ph});else await D.ins("club_private",{id:st.user.id,phone:ph});toast("Saved.")});
+  if(t.id==="sAdd")act(async function(){var day=$("#sDay").value,tm=$("#sTime").value;if(!day||!tm)throw Error("Pick a date and time.");if(day<today())throw Error("That date is in the past.");
+    await D.ins("slots",{club_id:st.user.id,day:day,time:tm,note:$("#sNote").value.trim(),taken:false});$("#clubBody").dataset.u="";toast("Slot added.")});
+});
+document.addEventListener("input",function(e){if(e.target.id==="cm")st.msg=e.target.value;if(["q","fc","fd"].indexOf(e.target.id)>-1)drawFind()});
+$("#fclr").onclick=function(){$("#q").value="";$("#fc").value="";$("#fd").value="";drawFind()};
+$("#heroFind").onclick=function(){$("#v-find").scrollIntoView({behavior:"smooth"})};
+$("#heroReg").onclick=function(){openAuth("reg")};
+$("#authBtn").onclick=function(){if(st.user){D.auth.out();st.view="find";$("#clubBody").dataset.u="";refresh();toast("Logged out.")}else openAuth("log")};
+
+// ---------- auth modal ----------
+var mode="reg";
+function openAuth(m){mode=m;$("#auth").classList.remove("hidden");$("#msg").textContent="";
+  $("#tReg").classList.toggle("on",m==="reg");$("#tLog").classList.toggle("on",m==="log");
+  $("#aName").classList.toggle("hidden",m!=="reg");$("#aCity").classList.toggle("hidden",m!=="reg");$("#aGo").textContent=m==="reg"?"Create club":"Log in"}
+$("#tReg").onclick=function(){openAuth("reg")};$("#tLog").onclick=function(){openAuth("log")};
+$("#xAuth").onclick=function(){$("#auth").classList.add("hidden")};
+$("#aGo").onclick=async function(){
+  var n=$("#aName").value.trim(),c=$("#aCity").value.trim(),m=$("#aMail").value.trim(),p=$("#aPass").value,msg=$("#msg");
+  if(mode==="reg"&&(n.length<3||!c)){msg.textContent="Enter a club name (3+ characters) and a city.";return}
+  if(!/^\S+@\S+\.\S+$/.test(m)){msg.textContent="Enter a valid email.";return}
+  if(p.length<6){msg.textContent="Password must be 6+ characters.";return}
+  $("#aGo").disabled=true;msg.textContent="";
+  try{if(mode==="reg")await D.auth.up(m,p,n,c);else await D.auth["in"](m,p);
+    $("#auth").classList.add("hidden");$("#aPass").value="";$("#clubBody").dataset.u="";st.view=mode==="reg"?"club":"find";await refresh();toast(mode==="reg"?"Club created. Add your phone and a slot.":"Welcome back.")}
+  catch(e){msg.textContent=e.message}
+  $("#aGo").disabled=false};
+
+// ---------- demo helpers ----------
+$("#seed").onclick=function(){act(async function(){var d=new Date(),mk=function(n){var x=new Date(d.getTime()+n*864e5);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
+  var L=[["Sample FC (demo)","Sialkot","17:00",2],["Example United (demo)","Lahore","18:30",3],["Demo Strikers (demo)","Islamabad","16:00",5]];
+  for(var i=0;i<L.length;i++){if(taken(L[i][0]))continue;var c=await demo.ins("clubs",{name:L[i][0],city:L[i][1]});await demo.ins("slots",{club_id:c.id,day:mk(L[i][3]),time:L[i][2],note:"Sample slot",taken:false})}toast("Sample clubs added.")})};
+$("#reset").onclick=function(){S={users:[],clubs:[],club_private:[],slots:[],challenges:[],session:null};save();$("#clubBody").dataset.u="";st.view="find";refresh();toast("Demo data cleared.")};
+
+// ---------- 3D ball ----------
+(function(){if(!window.THREE)return;var cv=$("#gl"),r;try{r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true})}catch(e){return}
+  r.setPixelRatio(Math.min(devicePixelRatio,2));var sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,50);cam.position.z=7;
+  sc.add(new THREE.AmbientLight(0xffffff,.7));var l=new THREE.DirectionalLight(0xffffff,1.5);l.position.set(3,4,5);sc.add(l);var rim=new THREE.PointLight(0xb8f000,2.5,20);rim.position.set(-4,-2,3);sc.add(rim);
+  var b=new THREE.Group(),ph=(1+Math.sqrt(5))/2,pc=[],hc=[],i;
+  [-1,1].forEach(function(a){[-ph,ph].forEach(function(c){pc.push(new THREE.Vector3(0,a,c),new THREE.Vector3(a,c,0),new THREE.Vector3(c,0,a))})});
+  for(i=0;i<8;i++)hc.push(new THREE.Vector3(i&1?1:-1,i&2?1:-1,i&4?1:-1));
+  [-1,1].forEach(function(a){[-1,1].forEach(function(c){hc.push(new THREE.Vector3(0,a/ph,c*ph),new THREE.Vector3(a/ph,c*ph,0),new THREE.Vector3(a*ph,0,c/ph))})});
+  var cs=pc.concat(hc).map(function(v){return v.normalize()});
+  var mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.35,metalness:0});
+  mat.onBeforeCompile=function(sh){sh.uniforms.pc={value:cs};
+    sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vP;").replace("#include <begin_vertex>","#include <begin_vertex>\nvP=position;");
+    sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nvarying vec3 vP;\nuniform vec3 pc[32];").replace("#include <color_fragment>","#include <color_fragment>\n{vec3 n=normalize(vP);float b1=-9.,b2=-9.;int bi=0;for(int i=0;i<32;i++){float s=dot(n,pc[i]);if(i<12)s-=0.0052;if(s>b1){b2=b1;b1=s;bi=i;}else if(s>b2){b2=s;}}float sm=1.-clamp((b1-b2)/0.02,0.,1.);diffuseColor.rgb=(bi<12?vec3(.04):vec3(.95))*(1.-.85*sm);}")};
+  b.add(new THREE.Mesh(new THREE.SphereGeometry(1.7,64,48),mat));sc.add(b);var mx=0;
+  addEventListener("pointermove",function(e){mx=e.clientX/innerWidth-.5});
+  function rs(){var w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+  var red=matchMedia("(prefers-reduced-motion:reduce)").matches;
+  r.setAnimationLoop(function(ts){if(cv.clientWidth!==r.domElement.width/r.getPixelRatio())rs();var t=ts*.001;b.rotation.y=(red?0:t*.4)+mx*.8;b.rotation.x=.3+Math.sin(t*.6)*.1;b.position.y=red?0:Math.sin(t)*.15;r.render(sc,cam)})})();
+
+refresh();
+</script>
+</body>
+</html>
