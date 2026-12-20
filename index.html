@@ -62,6 +62,13 @@ a.btn{display:inline-block;text-decoration:none}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.chips button{font-size:.8rem;padding:6px 12px}
 .lock{text-align:center;padding:36px 20px}
 select{max-width:100%}
+
+#poster{position:fixed;inset:0;z-index:12;background:rgba(0,0,0,.6);overflow:auto;padding:20px;display:flex;justify-content:center;align-items:flex-start}
+#poster .box{background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:20px;width:min(1000px,100%);display:grid;gap:12px}
+.pgrid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(260px,1fr);gap:16px}
+@media (max-width:800px){.pgrid{grid-template-columns:1fr}}
+#pForm{display:grid;gap:8px;align-content:start}#pForm label{display:grid;gap:4px;font-size:.8rem;color:var(--mut)}
+#pCap{width:100%;margin-top:10px}
 </style>
 </head>
 <body>
@@ -70,6 +77,7 @@ select{max-width:100%}
   <button data-v="find" class="on">Find a match</button>
   <button data-v="grounds">Grounds</button>
   <button data-v="agent">Match AI</button>
+  <button data-v="matches">Matches</button>
   <button data-v="club" id="tClub">My club</button>
   <button data-v="inbox">Requests<span id="bd" class="badge hidden">0</span></button>
   <button data-v="plans">Plans</button>
@@ -97,10 +105,11 @@ select{max-width:100%}
     <div id="agLock" class="card lock hidden"></div>
     <div id="agBox" class="hidden">
       <div id="chat"></div>
-      <div class="chips"><button data-chip="Find me a match this weekend">Match this weekend</button><button data-chip="Which grounds are free tomorrow?">Grounds tomorrow</button><button data-chip="Show my accepted matches">My accepted matches</button></div>
+      <div class="chips"><button data-chip="Find me a match this weekend">Match this weekend</button><button data-chip="Which grounds are free tomorrow?">Grounds tomorrow</button><button data-chip="Show my accepted matches">My accepted matches</button><button data-chip="Make a lineup poster">Lineup poster</button><button data-chip="Add a match result">Match result</button></div>
       <div class="form"><input id="agIn" placeholder="e.g. evening match in Lahore on saturday" style="flex:1;min-width:200px"><button class="p" id="agSend">Send</button></div>
     </div></section>
 
+  <section id="v-matches" class="hidden"><h2>Matches and results</h2><div id="matchesBody"></div></section>
   <section id="v-club" class="hidden"><h2 id="clubH">My club</h2><div id="clubBody"></div></section>
   <section id="v-inbox" class="hidden"><h2>Requests</h2><div id="inboxBody"></div></section>
   <section id="v-plans" class="hidden"><h2>Plans</h2><div id="plansBody"></div></section>
@@ -114,14 +123,23 @@ select{max-width:100%}
   <input id="aMail" type="email" placeholder="Email" autocomplete="email"><input id="aPass" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
   <div id="msg"></div><button class="p" id="aGo">Create account</button>
 </div></div>
+<div id="poster" class="hidden"><div class="box">
+  <div style="display:flex;align-items:center;gap:8px"><b id="pTitle" style="font-size:1.2rem"></b><button id="xPoster" style="margin-left:auto" aria-label="Close">✕</button></div>
+  <div class="pgrid"><div id="pForm"></div>
+    <div id="pRight"><canvas id="pcv" width="1080" height="1350" style="width:100%;height:auto;border-radius:14px;border:1px solid var(--line)"></canvas>
+      <div class="form" style="margin-top:10px"><button class="p" id="pDl">Download PNG</button><button id="pShare">Share</button></div>
+      <textarea id="pCap" rows="7"></textarea>
+      <div class="form" style="margin-top:8px"><button id="pCopy">Copy caption</button><a class="btn" id="pWa" target="_blank" rel="noopener" href="#" style="border:1px solid var(--line);border-radius:99px;color:var(--fg)">Send on WhatsApp</a></div>
+    </div></div>
+</div></div>
 <div id="toast" class="hidden"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 // ====== EDIT THESE ======
 var CONFIG={
-  url:"https://pacmzvbhnqzxgbzjacnc.supabase.co",key:"sb_publishable_8aWi5bpttH1cxhhlfTsNAg_GLLFrH_j",  // public key only
-  adminEmail:"ch.zain.yasir1@gmail.com",         // the account that approves payments (change to YOUR email)
+  url:"",key:"",                       // Supabase URL + anon key (leave empty = demo mode)
+  adminEmail:"admin@demo.test",         // the account that approves payments (change to YOUR email)
   agentUrl:"",                          // optional: your own server endpoint that calls an LLM (see README)
   pay:{method:"Easypaisa / JazzCash / bank transfer",account:"03XX-XXXXXXX (replace with your number)",name:"Your account title",note:"Send the exact amount, then enter the transaction ID below."},
   plans:[
@@ -147,7 +165,7 @@ function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 
 // ---------- DEMO driver (localStorage) ----------
-var S=(()=>{var b={users:[],clubs:[],club_private:[],slots:[],challenges:[],bookings:[],payments:[],subs:[],session:null};try{return Object.assign(b,JSON.parse(lsGet("mf_demo_v2")||lsGet("mf_demo_v1")||"{}"))}catch(e){return b}})();
+var S=(()=>{var b={users:[],clubs:[],club_private:[],slots:[],challenges:[],bookings:[],payments:[],subs:[],results:[],session:null};try{return Object.assign(b,JSON.parse(lsGet("mf_demo_v2")||lsGet("mf_demo_v1")||"{}"))}catch(e){return b}})();
 var save=()=>lsSet("mf_demo_v2",JSON.stringify(S));
 async function hash(s){var b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("mf:"+s));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,"0")).join("")}
 var nameTaken=n=>S.clubs.some(c=>c.name.toLowerCase()===n.toLowerCase());
@@ -157,7 +175,7 @@ var demo={
     if(t==="payments"&&S.payments.some(p=>p.txn.toLowerCase()===r.txn.toLowerCase()))throw Error("That transaction ID was already submitted.");
     r=Object.assign({id:uid(),created_at:new Date().toISOString()},r);S[t].push(r);save();return r},
   upd:async(t,id,p)=>{var r=S[t].find(x=>x.id===id);if(!r)throw Error("Not found");Object.assign(r,p);save();return r},
-  del:async(t,id)=>{S[t]=S[t].filter(x=>x.id!==id);if(t==="slots"){S.challenges=S.challenges.filter(c=>c.slot_id!==id);S.bookings=S.bookings.filter(c=>c.slot_id!==id)}save()},
+  del:async(t,id)=>{S[t]=S[t].filter(x=>x.id!==id);if(t==="slots"){var gone=S.challenges.filter(c=>c.slot_id===id).map(c=>c.id);S.challenges=S.challenges.filter(c=>c.slot_id!==id);S.bookings=S.bookings.filter(c=>c.slot_id!==id);S.results=S.results.filter(r=>gone.indexOf(r.challenge_id)<0)}save()},
   auth:{
     me:()=>S.session,
     up:async(email,pw,name,city,kind)=>{email=email.toLowerCase();if(S.users.some(u=>u.email===email))throw Error("That email is already registered.");if(nameTaken(name))throw Error("That name is already taken.");
@@ -191,18 +209,18 @@ var live={
 var D=LIVE?live:demo;
 
 // ---------- state ----------
-var st={view:"find",user:null,clubs:[],slots:[],ch:[],bk:[],pay:[],subs:[],priv:null,open:null,msg:"",buy:null,chat:[]};
+var st={view:"find",user:null,clubs:[],slots:[],ch:[],bk:[],pay:[],subs:[],res:[],pl:null,priv:null,open:null,msg:"",buy:null,chat:[]};
 var club=id=>st.clubs.find(c=>c.id===id)||{name:"Unknown",city:"",kind:"club"};
 var kindOf=id=>club(id).kind||"club";
 var meRow=()=>st.user?club(st.user.id):null;
 var isGround=()=>!!st.user&&kindOf(st.user.id)==="ground";
 var isAdmin=()=>!!(st.user&&CONFIG.adminEmail&&st.user.email.toLowerCase()===CONFIG.adminEmail.toLowerCase());
 var sub=()=>st.user&&st.subs.find(s=>s.id===st.user.id);
-var isPro=()=>{var s=sub();return !!(s&&s.until>=today())};
+var isPro=()=>{if(isAdmin())return true;var s=sub();return !!(s&&s.until>=today())};
 var monthCount=()=>st.ch.filter(c=>st.user&&c.from_club===st.user.id&&String(c.created_at).slice(0,7)===today().slice(0,7)).length;
 async function refresh(){
   st.user=D.auth.me();
-  try{var r=await Promise.all(["clubs","slots","challenges","bookings","payments","subs"].map(t=>D.sel(t)));st.clubs=r[0];st.slots=r[1];st.ch=r[2];st.bk=r[3];st.pay=r[4];st.subs=r[5];
+  try{var r=await Promise.all(["clubs","slots","challenges","bookings","payments","subs"].map(t=>D.sel(t)));st.clubs=r[0];st.slots=r[1];st.ch=r[2];st.bk=r[3];st.pay=r[4];st.subs=r[5];try{st.res=await D.sel("results")}catch(e){st.res=[];if(!st.warnRes){st.warnRes=1;toast("Results table missing: run supabase-safe.sql again.")}}
     var p=st.user?await D.sel("club_private"):[];st.priv=st.user&&p.find(x=>x.id===st.user.id)||null}
   catch(e){toast(e.message)}
   draw();
@@ -221,9 +239,9 @@ function draw(){
   $("#tAdmin").classList.toggle("hidden",!isAdmin());
   $("#hero").classList.toggle("hidden",!!u||st.view!=="find");$("#demo").classList.toggle("hidden",LIVE);
   document.querySelectorAll("[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===st.view));
-  ["find","grounds","agent","club","inbox","plans","admin"].forEach(v=>$("#v-"+v).classList.toggle("hidden",v!==st.view));
+  ["find","grounds","agent","matches","club","inbox","plans","admin"].forEach(v=>$("#v-"+v).classList.toggle("hidden",v!==st.view));
   fillCities("#fc","club");fillCities("#gc","ground");
-  drawFind();drawGrounds();drawAgentShell();drawClub();drawInbox();drawPlans();drawAdmin();
+  drawFind();drawGrounds();drawAgentShell();drawMatches();drawClub();drawInbox();drawPlans();drawAdmin();
 }
 function fillCities(sel,kind){var f=$(sel),cur=f.value,cs=Array.from(new Set(st.clubs.filter(c=>(c.kind||"club")===kind).map(c=>c.city))).sort();
   f.innerHTML='<option value="">All cities</option>'+cs.map(c=>"<option>"+esc(c)+"</option>").join("");f.value=cs.indexOf(cur)>-1?cur:""}
@@ -275,7 +293,7 @@ function drawPlans(){
   var b=$("#plansBody"),u=st.user;
   if(isGround()){b.innerHTML='<div class="empty">Ground accounts are free. Clubs pay for Match AI and ground requests.</div>';return}
   var s=sub(),mine=u?st.pay.filter(p=>p.club_id===u.id).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at))):[];
-  var h='<p class="mut">Prices are set in CONFIG and can be changed any time.</p><div class="plans">'+CONFIG.plans.map(p=>{var cur=p.id==="free"?!isPro():(s&&s.plan===p.id&&isPro());
+  var h=(isAdmin()?'<div class="card">Admin account: Match AI and the poster maker are always unlocked for you.</div>':'')+'<p class="mut">Prices are set in CONFIG and can be changed any time.</p><div class="plans">'+CONFIG.plans.map(p=>{var cur=p.id==="free"?!isPro():(s&&s.plan===p.id&&isPro());
     return'<div class="plan'+(cur?" cur":"")+'"><b>'+esc(p.name)+'</b><b class="pr">'+(p.price?"PKR "+p.price.toLocaleString("en-US"):"Free")+"</b><small>"+(p.days?p.days+" days":"forever")+"</small><ul>"+p.perks.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>"+
     (p.id==="free"?'<span class="tag">'+(cur?"Current":"Included")+"</span>":(cur?'<span class="tag accepted">Active until '+esc(s.until)+"</span> ":"")+'<button class="p" data-buy="'+p.id+'">'+(cur?"Renew":"Buy")+"</button>")+"</div>"}).join("")+"</div>";
   if(st.buy&&u){var p=PLAN(st.buy);h+='<div class="card" style="margin-top:18px"><h3 style="margin:0 0 8px">Pay for '+esc(p.name)+": PKR "+p.price.toLocaleString("en-US")+"</h3><p class=\"mut\" style=\"max-width:none\">1. Send <b>PKR "+p.price.toLocaleString("en-US")+"</b> by "+esc(CONFIG.pay.method)+" to <b>"+esc(CONFIG.pay.account)+"</b> ("+esc(CONFIG.pay.name)+").<br>2. "+esc(CONFIG.pay.note)+"<br>3. Submit below. Your plan turns on once the owner confirms the payment.</p>"+
@@ -295,7 +313,7 @@ function drawAgentShell(){
   var pro=isPro(),lock=$("#agLock");
   lock.classList.toggle("hidden",pro);$("#agBox").classList.toggle("hidden",!pro);
   if(!pro){lock.innerHTML="<h3>Match AI is part of Club Pro</h3><p class=\"mut\" style=\"margin:0 auto 14px\">It finds teams free when you are, suggests grounds with free time, and sends the requests for you.</p>"+(isGround()?"<p>Ground accounts do not need it.</p>":'<button class="p" data-v="plans">See plans</button>');return}
-  if(!st.chat.length)st.chat.push({who:"ai",text:"Hi, I am Match AI. I only use what is on this site: clubs, their free slots and grounds with free time.\nTry: “evening match in Lahore on saturday” or “grounds free tomorrow”.",acts:[]});
+  if(!st.chat.length)st.chat.push({who:"ai",text:"Hi, I am Match AI. I only use what is on this site: clubs, their free slots and grounds with free time.\nTry: “evening match in Lahore on saturday”, “grounds free tomorrow”, “make a lineup poster” or “add a match result”.",acts:[]});
   drawChat();
 }
 function drawChat(){var c=$("#chat");c.innerHTML=st.chat.map(m=>'<div class="bub '+(m.who==="me"?"me":"")+'">'+esc(m.text)+((m.acts||[]).length?'<div class="acts">'+m.acts.map(a=>a.href?'<a class="btn" style="border:1px solid var(--line);border-radius:99px;color:var(--fg)" target="_blank" rel="noopener" href="'+esc(a.href)+'">'+esc(a.l)+"</a>":'<button class="p" data-'+a.a+'="'+a.v+'">'+esc(a.l)+"</button>").join("")+"</div>":"")+"</div>").join("");c.scrollTop=c.scrollHeight}
@@ -312,6 +330,10 @@ function addGround(o,lines,acts){var city=club(o.club_id).city,g=st.slots.filter
   else lines.push("   No ground listed free that day in "+city+".")}
 function agentLocal(text){
   var t=text.toLowerCase(),f=parse(t),u=st.user.id,lines=[],acts=[];
+  if(/poster|lineup|line-up|line up|squad/.test(t)){var pm=myMatches();if(!pm.length)return{text:"You need an agreed match first. Challenge a team and have them accept, then I can make the lineup poster.",acts:[]};
+    return{text:"Pick the match. Enter your 11 players and I will place them on a pitch for the formation you choose, and write the caption for WhatsApp or Instagram.",acts:pm.map(c=>({l:"Lineup: vs "+club(c.from_club===u?c.to_club:c.from_club).name,a:"pl",v:c.id}))}}
+  if(/result|score|full time|fulltime|after match|after-match/.test(t)){var rm=myMatches();if(!rm.length)return{text:"No agreed matches yet, so there is no result to add.",acts:[]};
+    return{text:"Pick the match. Add the score, scorers and man of the match, then make the result poster and caption.",acts:rm.map(c=>{var o=club(c.from_club===u?c.to_club:c.from_club).name;return resOf(c)?{l:"Result poster: vs "+o,a:"rp",v:c.id}:{l:"Add result: vs "+o,a:"rs",v:c.id}})}}
   if(/accepted|confirmed|my match/.test(t)){
     var a=st.ch.filter(c=>c.status==="accepted"&&(c.from_club===u||c.to_club===u));
     if(!a.length)return{text:"You have no accepted matches yet. Ask me to find a match first.",acts:[]};
@@ -330,6 +352,79 @@ async function agentSend(text){
   text=text.trim();if(!text)return;st.chat.push({who:"me",text});drawChat();var r;
   if(CONFIG.agentUrl){try{var x=await fetch(CONFIG.agentUrl,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+(SES&&SES.token||"")},body:JSON.stringify({message:text,history:st.chat.slice(-8).map(m=>({role:m.who==="me"?"user":"assistant",content:m.text}))})});if(x.ok){var j=await x.json();if(j.text)r={text:j.text,acts:[]}}}catch(e){}}
   if(!r)r=agentLocal(text);st.chat.push({who:"ai",text:r.text,acts:r.acts});drawChat()}
+
+// ---------- matches, results, posters ----------
+var FORM={"4-4-2":[1,4,4,2],"4-3-3":[1,4,3,3],"3-5-2":[1,3,5,2],"4-2-3-1":[1,4,2,3,1],"5-3-2":[1,5,3,2],"3-4-3":[1,3,4,3]};
+var slotOf=c=>st.slots.find(x=>x.id===c.slot_id)||{day:"",time:""};
+var myMatches=()=>st.user?st.ch.filter(c=>c.status==="accepted"&&(c.from_club===st.user.id||c.to_club===st.user.id)):[];
+var resOf=c=>st.res.find(r=>r.challenge_id===c.id);
+function groundFor(c){var s=slotOf(c);if(!s.day)return"";
+  var k=st.bk.find(b=>b.status==="accepted"&&(b.club_id===c.from_club||b.club_id===c.to_club)&&(st.slots.find(x=>x.id===b.slot_id)||{}).day===s.day);
+  return k?club(k.ground_id).name+(club(k.ground_id).city?", "+club(k.ground_id).city:""):""}
+function mrow(c){var s=slotOf(c),o=club(c.from_club===st.user.id?c.to_club:c.from_club),r=resOf(c),g=groundFor(c);
+  return'<div class="row"><div><h3>vs '+esc(o.name)+"</h3><small>"+esc(o.city)+"</small></div><div>"+(s.day?fmt(s.day)+" · "+esc(s.time):"")+(g?"<small>Ground: "+esc(g)+"</small>":"")+(r?"<small><b>Result: "+esc(club(c.from_club).name)+" "+r.from_goals+"–"+r.to_goals+" "+esc(club(c.to_club).name)+"</b></small>":"")+
+  '</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button data-pl="'+c.id+'">Lineup poster</button><button data-rs="'+c.id+'">'+(r?"Edit result":"Add result")+"</button>"+(r?'<button class="p" data-rp="'+c.id+'">Result poster</button>':"")+"</div></div>"}
+function drawMatches(){var b=$("#matchesBody"),h="";
+  if(st.user&&!isGround()){var m=myMatches().sort((a,c)=>slotOf(c).day.localeCompare(slotOf(a).day));h+="<h3>My matches</h3>"+(m.length?m.map(mrow).join(""):'<div class="empty">No agreed matches yet. Challenge a team in Find a match.</div>')}
+  var rs=st.res.slice().sort((a,c)=>String(c.day).localeCompare(String(a.day))).slice(0,20);
+  h+='<h3 style="margin-top:28px">Recent results</h3>'+(rs.length?rs.map(r=>'<div class="row" style="grid-template-columns:1.6fr 1fr"><div><h3>'+esc(club(r.from_club).name)+" "+r.from_goals+"–"+r.to_goals+" "+esc(club(r.to_club).name)+"</h3><small>"+esc(r.day?fmt(r.day):"")+"</small></div><div>"+(r.scorers?"<small>⚽ "+esc(r.scorers)+"</small>":"")+(r.motm?"<small>⭐ "+esc(r.motm)+"</small>":"")+"</div></div>").join(""):'<div class="empty">No results yet.</div>');
+  b.innerHTML=h}
+function needPro(){if(!isPro()){st.view="plans";draw();toast("The poster maker is part of Club Pro.");return false}return true}
+function val(i){var e=$("#"+i);return e?e.value.trim():""}
+function openPoster(mode,cid){var c=st.ch.find(x=>x.id===cid);if(!c)return;if(mode!=="entry"&&!needPro())return;
+  var s=slotOf(c),A=club(c.from_club),B=club(c.to_club),me=st.user.id,mine=c.from_club===me?A:B,opp=c.from_club===me?B:A,r=resOf(c),g=groundFor(c),sv={};
+  try{sv=JSON.parse(lsGet("mf_lu_"+cid)||"{}")}catch(e){}
+  st.pl={mode,cid};$("#poster").classList.remove("hidden");$("#pRight").classList.toggle("hidden",mode==="entry");
+  var f=$("#pForm"),fld=(l,i,v,t)=>"<label>"+l+'<input id="'+i+'" value="'+esc(v)+'"'+(t?' type="'+t+'"':"")+"></label>";
+  if(mode==="lineup"){$("#pTitle").textContent="Lineup poster";
+    f.innerHTML=fld("Your team","fT",mine.name)+fld("Opponent","fO",opp.name)+fld("Date","fD",s.day?fmt(s.day):"")+fld("Time","fTm",s.time)+fld("Ground","fG",sv.g||g)+
+    '<label>Formation<select id="fF">'+Object.keys(FORM).map(k=>"<option"+(k===(sv.f||"4-4-2")?" selected":"")+">"+k+"</option>").join("")+"</select></label>"+
+    '<label>Starting 11, one per line, goalkeeper first (a number first is optional, e.g. 10 Ali)<textarea id="fP" rows="11" placeholder="1 Ahmed&#10;2 Bilal&#10;3 ...">'+esc(sv.p||"")+"</textarea></label>"+fld("Substitutes (comma separated)","fS",sv.s||"")+fld("Captain (name as written above)","fC",sv.c||"")}
+  else if(mode==="result"){$("#pTitle").textContent="Result poster";f.innerHTML=fld("Ground","fG",g)+fld("Goals and scorers","fSc",r?r.scorers:"")+fld("Man of the match","fM",r?r.motm:"")}
+  else{$("#pTitle").textContent="Match result";var ex=r||{};
+    f.innerHTML="<p class=\"mut\" style=\"margin:0\">"+esc(A.name)+" vs "+esc(B.name)+(s.day?" · "+fmt(s.day):"")+"</p>"+fld(esc(A.name)+" goals","eA",ex.from_goals==null?"":ex.from_goals,"number")+fld(esc(B.name)+" goals","eB",ex.to_goals==null?"":ex.to_goals,"number")+fld("Scorers (e.g. Ali 12', Ahmed 40')","eS",ex.scorers||"")+fld("Man of the match","eM",ex.motm||"")+'<button class="p" id="eSave">Save result</button><p class="mut" style="margin:0">Either club in the match can enter or correct the score.</p>'}
+  if(mode!=="entry"){renderPoster();if(document.fonts&&document.fonts.load)document.fonts.load("800 40px 'Inter Tight'").then(renderPoster,()=>{})}}
+function renderPoster(){var p=st.pl;if(!p||p.mode==="entry")return;var c=st.ch.find(x=>x.id===p.cid);if(!c)return;
+  var data;
+  if(p.mode==="lineup"){data={T:val("fT"),O:val("fO"),D:val("fD"),Tm:val("fTm"),G:val("fG"),F:val("fF"),P:$("#fP").value,S:val("fS"),C:val("fC")};lsSet("mf_lu_"+p.cid,JSON.stringify({g:data.G,f:data.F,p:data.P,s:data.S,c:data.C}))}
+  else data={G:val("fG"),Sc:val("fSc"),M:val("fM")};
+  var cap=drawPoster(p.mode,data,c);$("#pCap").value=cap;$("#pWa").href="https://wa.me/?text="+encodeURIComponent(cap)}
+function drawPoster(mode,D,c){
+  var cv=$("#pcv"),x=cv.getContext&&cv.getContext("2d"),W=1080,H=1350,cap="",xi=[],A=club(c.from_club),B=club(c.to_club),s=slotOf(c),r=resOf(c)||{from_goals:0,to_goals:0,scorers:"",motm:""};
+  if(mode==="lineup"){
+    xi=D.P.split("\n").map(v=>v.trim()).filter(Boolean).slice(0,11).map((v,i)=>{var m=v.match(/^(\d{1,2})[.\s)-]+(.+)$/);return m?{n:+m[1],name:m[2]}:{n:i+1,name:v}});
+    while(xi.length<11)xi.push({n:xi.length+1,name:"Player "+(xi.length+1)});
+    xi.forEach(p=>{if(D.C&&p.name.toLowerCase()===D.C.toLowerCase())p.name+=" (C)"});
+    cap="⚽ MATCH DAY\n"+D.T+" vs "+D.O+"\n📅 "+D.D+(D.Tm?" · "+D.Tm:"")+(D.G?"\n📍 "+D.G:"")+"\n\nStarting XI ("+D.F+"):\n"+xi.map(p=>p.n+". "+p.name).join("\n")+(D.S?"\n\nSubs: "+D.S:"")+"\n\nCome and support us! #matchfinder"}
+  else cap="🏁 FULL TIME\n"+A.name+" "+r.from_goals+"–"+r.to_goals+" "+B.name+(s.day?"\n📅 "+fmt(s.day):"")+(D.G?"\n📍 "+D.G:"")+(D.Sc?"\n⚽ "+D.Sc:"")+(D.M?"\n⭐ Man of the match: "+D.M:"")+"\n\n#matchfinder";
+  if(!x)return cap;
+  cv.width=W;cv.height=H;
+  var fnt=(w,z)=>w+" "+z+"px 'Inter Tight',Arial,sans-serif";
+  var T=(t,xc,y,z,w,col,maxW)=>{var q=z;x.fillStyle=col;x.textAlign="center";do{x.font=fnt(w,q);q-=2}while(maxW&&x.measureText(t).width>maxW&&q>16);x.fillText(t,xc,y)};
+  var g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,"#07130c");g.addColorStop(1,"#0e2c17");x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle="#b8f000";x.fillRect(0,0,W,14);
+  if(mode==="lineup"){
+    T("MATCH DAY",540,100,52,800,"#b8f000");T(D.T||"Team",540,200,84,800,"#ffffff",960);T("VS",540,255,36,800,"#b8f000");T(D.O||"Opponent",540,335,84,800,"#ffffff",960);
+    T((D.D||"")+(D.Tm?" · "+D.Tm:""),540,395,36,600,"#9db5a4");if(D.G)T(D.G,540,440,32,600,"#9db5a4",960);
+    x.strokeStyle="rgba(255,255,255,.3)";x.lineWidth=3;x.fillStyle="rgba(255,255,255,.05)";x.fillRect(70,490,940,700);x.strokeRect(70,490,940,700);
+    x.beginPath();x.moveTo(70,840);x.lineTo(1010,840);x.stroke();x.beginPath();x.arc(540,840,90,0,7);x.stroke();x.strokeRect(290,490,500,130);x.strokeRect(290,1060,500,130);
+    var rows=FORM[D.F]||FORM["4-4-2"],k=0,yT=580,yB=1130;
+    rows.forEach((cnt,i)=>{var y=rows.length>1?yB-i*(yB-yT)/(rows.length-1):yB;for(var j=0;j<cnt;j++){var p=xi[k++],px=70+940*(j+1)/(cnt+1);
+      x.beginPath();x.arc(px,y,36,0,7);x.fillStyle="#b8f000";x.fill();T(String(p.n),px,y+11,32,800,"#0b0b0b");T(p.name,px,y+74,26,600,"#ffffff",Math.min(170,940/(cnt+0.6)))}});
+    if(D.S)T("SUBS: "+D.S,540,1250,28,600,"#9db5a4",960);
+  }else{
+    T("FULL TIME",540,130,60,800,"#b8f000");
+    var wa=r.from_goals>r.to_goals,wb=r.to_goals>r.from_goals;
+    T(A.name,270,330,64,800,wa?"#b8f000":"#ffffff",460);T(B.name,810,330,64,800,wb?"#b8f000":"#ffffff",460);
+    T(r.from_goals+" – "+r.to_goals,540,610,230,800,"#ffffff");
+    T((s.day?fmt(s.day):"")+(D.G?" · "+D.G:""),540,700,34,600,"#9db5a4",960);
+    var ls=(D.Sc||"").split(/[\n,;]+/).map(v=>v.trim()).filter(Boolean).slice(0,6);
+    if(ls.length){T("GOALS",540,800,30,800,"#b8f000");ls.forEach((v,i)=>T(v,540,860+i*60,40,600,"#ffffff",900))}
+    if(D.M){T("MAN OF THE MATCH",540,1130,30,800,"#b8f000");T(D.M,540,1200,60,800,"#ffffff",900)}
+  }
+  T("matchfinder®",540,1315,28,800,"#6f8a78");
+  return cap}
+function pngBlob(cb){$("#pcv").toBlob(cb,"image/png")}
 
 // ---------- actions ----------
 async function sendChallenge(sid,msg){
@@ -366,6 +461,16 @@ document.addEventListener("click",e=>{
     for(var o of st.bk.filter(x=>x.slot_id===s.id&&x.status==="pending"&&x.id!==k.id))await D.upd("bookings",o.id,{status:"declined"});toast("Booking accepted. Call the club to confirm.")});
   if(d.bdec)act(()=>D.upd("bookings",d.bdec,{status:"declined"}));
   if(d.bcx)act(()=>D.del("bookings",d.bcx));
+  if(d.pl)openPoster("lineup",d.pl);
+  if(d.rs)openPoster("entry",d.rs);
+  if(d.rp)openPoster("result",d.rp);
+  if(t.id==="xPoster"){$("#poster").classList.add("hidden");st.pl=null}
+  if(t.id==="pDl")pngBlob(b=>{if(!b)return;var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="matchfinder-"+st.pl.mode+".png";document.body.appendChild(a);a.click();a.remove()});
+  if(t.id==="pShare")pngBlob(b=>{if(!b)return;var f=new File([b],"poster.png",{type:"image/png"});if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],text:$("#pCap").value}).catch(()=>{});else toast("File sharing is not supported here. Use Download PNG.")});
+  if(t.id==="pCopy"){var ta=$("#pCap");(navigator.clipboard?navigator.clipboard.writeText(ta.value):Promise.reject()).then(()=>toast("Caption copied."),()=>{ta.select();toast("Select the text and copy it.")})}
+  if(t.id==="eSave")act(async()=>{var c=st.ch.find(x=>x.id===st.pl.cid),a=parseInt($("#eA").value,10),b=parseInt($("#eB").value,10);if(isNaN(a)||isNaN(b)||a<0||b<0||a>99||b>99)throw Error("Enter both scores (0 to 99).");
+    var s=slotOf(c),row={challenge_id:c.id,from_club:c.from_club,to_club:c.to_club,day:s.day||today(),from_goals:a,to_goals:b,scorers:$("#eS").value.trim().slice(0,200),motm:$("#eM").value.trim().slice(0,60),entered_by:st.user.id},ex=resOf(c);
+    if(ex)await D.upd("results",ex.id,row);else await D.ins("results",row);$("#poster").classList.add("hidden");st.pl=null;toast("Result saved. You can now make the result poster.")});
   if(d.delslot)act(()=>D.del("slots",d.delslot));
   if(d.buy!==undefined&&t.hasAttribute("data-buy")){if(!need())return;st.buy=d.buy||null;draw();return}
   if(t.id==="payGo")act(async()=>{var p=PLAN(st.buy),from=$("#payFrom").value.trim(),tx=$("#payTxn").value.trim();if(from.replace(/\D/g,"").length<7)throw Error("Enter the number you paid from.");if(tx.length<6)throw Error("Enter the transaction ID.");
@@ -379,7 +484,7 @@ document.addEventListener("click",e=>{
   if(t.id==="sAdd")act(async()=>{var day=$("#sDay").value,tm=$("#sTime").value;if(!day||!tm)throw Error("Pick a date and time.");if(day<today())throw Error("That date is in the past.");
     await D.ins("slots",{club_id:st.user.id,day,time:tm,note:$("#sNote").value.trim(),taken:false});$("#clubBody").dataset.u="";toast("Added.")});
 });
-document.addEventListener("input",e=>{var i=e.target.id;if(i==="cm")st.msg=e.target.value;if(["q","fc","fd"].includes(i))drawFind();if(["gc","gd"].includes(i))drawGrounds()});
+document.addEventListener("input",e=>{var i=e.target.id;if(e.target.closest&&e.target.closest("#pForm")&&st.pl&&st.pl.mode!=="entry")renderPoster();if(i==="cm")st.msg=e.target.value;if(["q","fc","fd"].includes(i))drawFind();if(["gc","gd"].includes(i))drawGrounds()});
 $("#agSend").onclick=()=>{var i=$("#agIn");var v=i.value;i.value="";agentSend(v)};
 $("#agIn").addEventListener("keydown",e=>{if(e.key==="Enter")$("#agSend").click()});
 $("#fclr").onclick=()=>{$("#q").value="";$("#fc").value="";$("#fd").value="";drawFind()};
@@ -409,7 +514,7 @@ $("#seed").onclick=()=>act(async()=>{var mk=n=>addDays(today(),n);
   var L=[["Sample FC (demo)","Sialkot","17:00",2,"club"],["Example United (demo)","Lahore","18:30",3,"club"],["Demo Strikers (demo)","Lahore","16:00",3,"club"],["Demo Ground Lahore (demo)","Lahore","17:00",3,"ground"],["Demo Turf Sialkot (demo)","Sialkot","17:00",2,"ground"]];
   for(var i=0;i<L.length;i++){if(nameTaken(L[i][0]))continue;var g=L[i][4]==="ground",c=await demo.ins("clubs",{name:L[i][0],city:L[i][1],kind:L[i][4],address:g?"Main Road (demo)":"",price:g?"PKR 3000/hour":"",contact:g?"0300 0000000":""});
     await demo.ins("slots",{club_id:c.id,day:mk(L[i][3]),time:L[i][2],note:g?"Until 19:00, floodlights":"Sample slot",taken:false})}toast("Sample data added.")});
-$("#reset").onclick=()=>{S={users:[],clubs:[],club_private:[],slots:[],challenges:[],bookings:[],payments:[],subs:[],session:null};save();$("#clubBody").dataset.u="";st.view="find";st.chat=[];st.buy=null;refresh();toast("Demo data cleared.")};
+$("#reset").onclick=()=>{S={users:[],clubs:[],club_private:[],slots:[],challenges:[],bookings:[],payments:[],subs:[],results:[],session:null};save();$("#clubBody").dataset.u="";st.view="find";st.chat=[];st.buy=null;refresh();toast("Demo data cleared.")};
 
 // ---------- 3D ball ----------
 (function(){if(!window.THREE)return;var cv=$("#gl"),r;try{r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true})}catch(e){return}
