@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>matchfinder® — Pakistan football clubs</title>
-<meta name="claude:search" content="A working web app where football clubs register with a unique club name and city, log in, post when they are free to play, search other clubs by city and date, send match challenges, and accept or decline them. Runs in demo mode in the browser or against a Supabase backend. Minimal black, white and lime design with a 3D football.">
+<title>matchfinder® — clubs, grounds and Match AI</title>
+<meta name="claude:search" content="A working web app for football clubs in Pakistan: clubs and ground officials register, post free times, clubs search and challenge each other, request grounds, and buy a Club Pro plan that unlocks a Match AI assistant. Payments are confirmed by the owner in an admin tab. Minimal black, white and lime design with a 3D football.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&display=swap">
 <style>
@@ -47,218 +47,369 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc)}
 #demo{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin:16px 0;font-size:.9rem;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 #demo span{flex:1;min-width:220px;color:var(--mut)}
 @media (max-width:700px){.row{grid-template-columns:1fr}#gl{opacity:.35;width:80%}}
+
+nav.tabs{display:contents}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.plan{border:1px solid var(--line);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:8px;background:var(--card)}
+.plan.cur{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.plan b.pr{font-size:2rem;letter-spacing:-.03em}.plan ul{margin:0;padding-left:18px;color:var(--mut);flex:1}
+#chat{display:flex;flex-direction:column;gap:10px;margin:10px 0;max-height:52vh;overflow:auto}
+.bub{max-width:88%;padding:12px 14px;border-radius:16px;white-space:pre-wrap;background:var(--card);border:1px solid var(--line)}
+.bub.me{align-self:flex-end;background:var(--acc);color:#0b0b0b;border-color:var(--acc)}
+.bub .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.bub .acts button,.bub .acts a{font-size:.8rem;padding:6px 12px}
+a.btn{display:inline-block;text-decoration:none}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.chips button{font-size:.8rem;padding:6px 12px}
+.lock{text-align:center;padding:36px 20px}
+select{max-width:100%}
 </style>
 </head>
 <body>
 <header>
   <div class="logo">matchfinder®</div>
   <button data-v="find" class="on">Find a match</button>
-  <button data-v="club">My club</button>
-  <button data-v="inbox">Challenges<span id="bd" class="badge hidden">0</span></button>
+  <button data-v="grounds">Grounds</button>
+  <button data-v="agent">Match AI</button>
+  <button data-v="club" id="tClub">My club</button>
+  <button data-v="inbox">Requests<span id="bd" class="badge hidden">0</span></button>
+  <button data-v="plans">Plans</button>
+  <button data-v="admin" id="tAdmin" class="hidden">Admin</button>
   <button id="authBtn" class="p">Log in</button>
 </header>
 <main>
   <section id="hero">
     <canvas id="gl"></canvas>
-    <h1>find a match.<br><em>any club.</em></h1>
-    <p>Register your football club, post when you are free, and challenge teams near you.</p>
-    <div class="act"><button class="p" id="heroReg">Register your club</button><button id="heroFind">Browse teams</button></div>
+    <h1>find a match.<br><em>book a ground.</em></h1>
+    <p>Football clubs in Pakistan: post when you are free, find teams, and let Match AI line up the date and the ground.</p>
+    <div class="act"><button class="p" id="heroReg">Register</button><button id="heroFind">Browse teams</button></div>
   </section>
-  <div id="demo" class="hidden"><span><b>Demo mode.</b> Data is saved only in this browser. Connect a backend to share between clubs.</span><button id="seed">Load sample clubs</button><button id="reset" class="d">Reset demo data</button></div>
+  <div id="demo" class="hidden"><span><b>Demo mode.</b> Data is saved only in this browser. Connect a backend to share between clubs.</span><button id="seed">Load sample data</button><button id="reset" class="d">Reset demo data</button></div>
 
-  <section id="v-find">
-    <h2>Teams available</h2>
+  <section id="v-find"><h2>Teams available</h2>
     <div class="filters"><input id="q" placeholder="Search club or city"><select id="fc"><option value="">All cities</option></select><input id="fd" type="date"><button id="fclr">Clear</button></div>
-    <div id="list"></div>
-  </section>
+    <div id="list"></div></section>
 
-  <section id="v-club" class="hidden">
-    <h2>My club</h2><div id="clubBody"></div>
-  </section>
+  <section id="v-grounds" class="hidden"><h2>Grounds with free time</h2>
+    <div class="filters"><select id="gc"><option value="">All cities</option></select><input id="gd" type="date"><button id="gclr">Clear</button></div>
+    <div id="glist"></div></section>
 
-  <section id="v-inbox" class="hidden">
-    <h2>Challenges</h2><div id="inboxBody"></div>
-  </section>
+  <section id="v-agent" class="hidden"><h2>Match AI</h2>
+    <div id="agLock" class="card lock hidden"></div>
+    <div id="agBox" class="hidden">
+      <div id="chat"></div>
+      <div class="chips"><button data-chip="Find me a match this weekend">Match this weekend</button><button data-chip="Which grounds are free tomorrow?">Grounds tomorrow</button><button data-chip="Show my accepted matches">My accepted matches</button></div>
+      <div class="form"><input id="agIn" placeholder="e.g. evening match in Lahore on saturday" style="flex:1;min-width:200px"><button class="p" id="agSend">Send</button></div>
+    </div></section>
+
+  <section id="v-club" class="hidden"><h2 id="clubH">My club</h2><div id="clubBody"></div></section>
+  <section id="v-inbox" class="hidden"><h2>Requests</h2><div id="inboxBody"></div></section>
+  <section id="v-plans" class="hidden"><h2>Plans</h2><div id="plansBody"></div></section>
+  <section id="v-admin" class="hidden"><h2>Admin: payments</h2><div id="adminBody"></div></section>
 </main>
 
 <div id="auth" class="hidden"><div class="box">
-  <div class="tabs"><button id="tReg" class="on">Register club</button><button id="tLog">Log in</button><button id="xAuth" style="margin-left:auto" aria-label="Close">✕</button></div>
-  <input id="aName" placeholder="Club name (unique)" maxlength="40"><input id="aCity" placeholder="City">
+  <div class="tabs"><button id="tReg" class="on">Register</button><button id="tLog">Log in</button><button id="xAuth" style="margin-left:auto" aria-label="Close">✕</button></div>
+  <select id="aKind"><option value="club">I run a football club</option><option value="ground">I manage a ground</option></select>
+  <input id="aName" placeholder="Club or ground name (unique)" maxlength="40"><input id="aCity" placeholder="City">
   <input id="aMail" type="email" placeholder="Email" autocomplete="email"><input id="aPass" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
-  <div id="msg"></div><button class="p" id="aGo">Create club</button>
+  <div id="msg"></div><button class="p" id="aGo">Create account</button>
 </div></div>
 <div id="toast" class="hidden"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-// ====== SET THESE to use a real shared backend (Supabase). Leave empty for demo mode. ======
-var CONFIG={url:"https://"+"pacmzvbhnqzxgbzjacnc"+".supabase.co",key:"sb_publishable_8aWi5bpttH1cxhhlfTsNAg_GLLFrH_j"};
-// ============================================================================================
-var LIVE=!!(CONFIG.url&&CONFIG.key);
-var $=function(s){return document.querySelector(s)};
-var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
-var uid=function(){return(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random())};
-var today=function(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
-var fmt=function(d){return new Date(d+"T00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})};
-var toastT;function toast(m){var t=$("#toast");t.textContent=m;t.classList.remove("hidden");clearTimeout(toastT);toastT=setTimeout(function(){t.classList.add("hidden")},3200)}
-
-// ---------- storage helpers (never crash if storage is blocked) ----------
+// ====== EDIT THESE ======
+var CONFIG={
+  url:"https://pacmzvbhnqzxgbzjacnc.supabase.co",key:"sb_publishable_8aWi5bpttH1cxhhlfTsNAg_GLLFrH_j",  // public key only
+  adminEmail:"ch.zain.yasir1@gmail.com",         // the account that approves payments (change to YOUR email)
+  agentUrl:"",                          // optional: your own server endpoint that calls an LLM (see README)
+  pay:{method:"Easypaisa / JazzCash / bank transfer",account:"03XX-XXXXXXX (replace with your number)",name:"Your account title",note:"Send the exact amount, then enter the transaction ID below."},
+  plans:[
+    {id:"free",name:"Free",price:0,days:0,perks:["Post your free slots","Browse clubs and grounds","2 challenges per month"]},
+    {id:"monthly",name:"Club Pro",price:1000,days:30,perks:["Unlimited challenges","Match AI assistant","Request grounds in the app"]},
+    {id:"yearly",name:"Club Pro Yearly",price:9000,days:365,perks:["Everything in Club Pro","Cheaper than 12 monthly payments"]}]
+};
+// =========================
+var FREE_CH=2,LIVE=!!(CONFIG.url&&CONFIG.key);
+var $=s=>document.querySelector(s);
+var esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+var uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random();
+var ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+var today=()=>ymd(new Date());
+var addDays=(s,n)=>{var d=new Date(s+"T00:00");d.setDate(d.getDate()+n);return ymd(d)};
+var fmt=d=>new Date(d+"T00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
+var hr=t=>+String(t).slice(0,2);
+var cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+var PLAN=id=>CONFIG.plans.find(p=>p.id===id)||CONFIG.plans[0];
+var toastT;function toast(m){var t=$("#toast");t.textContent=m;t.classList.remove("hidden");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.add("hidden"),3600)}
+function waLink(p,text){var d=String(p).replace(/\D/g,"");if(d[0]==="0")d="92"+d.slice(1);return"https://wa.me/"+d+"?text="+encodeURIComponent(text)}
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 
 // ---------- DEMO driver (localStorage) ----------
-var S=(function(){var b={users:[],clubs:[],club_private:[],slots:[],challenges:[],session:null};try{return Object.assign(b,JSON.parse(lsGet("mf_demo_v1")||"{}"))}catch(e){return b}})();
-var save=function(){lsSet("mf_demo_v1",JSON.stringify(S))};
-async function hash(s){var b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("mf:"+s));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,"0")}).join("")}
-var taken=function(n){return S.clubs.some(function(c){return c.name.toLowerCase()===n.toLowerCase()})};
+var S=(()=>{var b={users:[],clubs:[],club_private:[],slots:[],challenges:[],bookings:[],payments:[],subs:[],session:null};try{return Object.assign(b,JSON.parse(lsGet("mf_demo_v2")||lsGet("mf_demo_v1")||"{}"))}catch(e){return b}})();
+var save=()=>lsSet("mf_demo_v2",JSON.stringify(S));
+async function hash(s){var b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("mf:"+s));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,"0")).join("")}
+var nameTaken=n=>S.clubs.some(c=>c.name.toLowerCase()===n.toLowerCase());
 var demo={
-  sel:async function(t){return S[t].slice()},
-  ins:async function(t,r){if(t==="clubs"&&taken(r.name))throw Error("That club name is already taken.");r=Object.assign({id:uid(),created_at:new Date().toISOString()},r);S[t].push(r);save();return r},
-  upd:async function(t,id,p){var r=S[t].find(function(x){return x.id===id});if(!r)throw Error("Not found");Object.assign(r,p);save();return r},
-  del:async function(t,id){S[t]=S[t].filter(function(x){return x.id!==id});if(t==="slots")S.challenges=S.challenges.filter(function(c){return c.slot_id!==id});save()},
+  sel:async t=>S[t].slice(),
+  ins:async(t,r)=>{if(t==="clubs"&&nameTaken(r.name))throw Error("That name is already taken.");
+    if(t==="payments"&&S.payments.some(p=>p.txn.toLowerCase()===r.txn.toLowerCase()))throw Error("That transaction ID was already submitted.");
+    r=Object.assign({id:uid(),created_at:new Date().toISOString()},r);S[t].push(r);save();return r},
+  upd:async(t,id,p)=>{var r=S[t].find(x=>x.id===id);if(!r)throw Error("Not found");Object.assign(r,p);save();return r},
+  del:async(t,id)=>{S[t]=S[t].filter(x=>x.id!==id);if(t==="slots"){S.challenges=S.challenges.filter(c=>c.slot_id!==id);S.bookings=S.bookings.filter(c=>c.slot_id!==id)}save()},
   auth:{
-    me:function(){return S.session},
-    up:async function(email,pw,name,city){email=email.toLowerCase();if(S.users.some(function(u){return u.email===email}))throw Error("That email is already registered.");if(taken(name))throw Error("That club name is already taken.");var id=uid();S.users.push({id:id,email:email,h:await hash(email+pw)});S.clubs.push({id:id,name:name,city:city,created_at:new Date().toISOString()});S.session={id:id,email:email};save()},
-    "in":async function(email,pw){email=email.toLowerCase();var u=S.users.find(function(x){return x.email===email});if(!u||u.h!==await hash(email+pw))throw Error("Wrong email or password.");S.session={id:u.id,email:email};save()},
-    out:function(){S.session=null;save()}
+    me:()=>S.session,
+    up:async(email,pw,name,city,kind)=>{email=email.toLowerCase();if(S.users.some(u=>u.email===email))throw Error("That email is already registered.");if(nameTaken(name))throw Error("That name is already taken.");
+      var id=uid();S.users.push({id,email,h:await hash(email+pw)});S.clubs.push({id,name,city,kind,created_at:new Date().toISOString()});S.session={id,email};save()},
+    in:async(email,pw)=>{email=email.toLowerCase();var u=S.users.find(x=>x.email===email);if(!u||u.h!==await hash(email+pw))throw Error("Wrong email or password.");S.session={id:u.id,email};save()},
+    out:()=>{S.session=null;save()}
   }
 };
 
 // ---------- LIVE driver (Supabase REST) ----------
 var SES=null;try{SES=JSON.parse(lsGet("mf_live")||"null")}catch(e){}
-async function rq(path,opt){opt=opt||{};var r=await fetch(CONFIG.url+path,{method:opt.method||"GET",headers:Object.assign({apikey:CONFIG.key,Authorization:"Bearer "+(SES&&SES.token||CONFIG.key),"Content-Type":"application/json"},opt.headers||{}),body:opt.body?JSON.stringify(opt.body):undefined});
+async function rq(path,opt){opt=opt||{};var r=await fetch(CONFIG.url+path,{method:opt.method||"GET",headers:Object.assign({apikey:CONFIG.key,"Content-Type":"application/json"},SES&&SES.token?{Authorization:"Bearer "+SES.token}:(CONFIG.key.indexOf("sb_")===0?{}:{Authorization:"Bearer "+CONFIG.key}),opt.headers||{}),body:opt.body?JSON.stringify(opt.body):undefined});
   var tx=await r.text(),j=null;try{j=tx?JSON.parse(tx):null}catch(e){}
-  if(!r.ok){if(r.status===401&&SES){live.auth.out()}var m=j&&(j.msg||j.message||j.error_description)||"Request failed ("+r.status+")";throw Error(r.status===409?"That club name is already taken.":m)}return j}
+  if(!r.ok){if(r.status===401&&SES)live.auth.out();throw Error(r.status===409?"Already exists (name or transaction ID).":(j&&(j.msg||j.message||j.error_description))||"Request failed ("+r.status+")")}return j}
 var live={
-  sel:function(t){return rq("/rest/v1/"+t+"?select=*")},
-  ins:async function(t,r){return(await rq("/rest/v1/"+t,{method:"POST",headers:{Prefer:"return=representation"},body:r}))[0]},
-  upd:async function(t,id,p){return(await rq("/rest/v1/"+t+"?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=representation"},body:p}))[0]},
-  del:function(t,id){return rq("/rest/v1/"+t+"?id=eq."+id,{method:"DELETE"})},
+  sel:t=>rq("/rest/v1/"+t+"?select=*"),
+  ins:async(t,r)=>(await rq("/rest/v1/"+t,{method:"POST",headers:{Prefer:"return=representation"},body:r}))[0],
+  upd:async(t,id,p)=>(await rq("/rest/v1/"+t+"?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=representation"},body:p}))[0],
+  del:(t,id)=>rq("/rest/v1/"+t+"?id=eq."+id,{method:"DELETE"}),
   auth:{
-    me:function(){return SES},
-    up:async function(email,pw,name,city){
-      var ex=await rq("/rest/v1/clubs?select=id&name=ilike."+encodeURIComponent(name.replace(/[%_*]/g,"")));
-      if(ex.length&&ex[0].id)throw Error("That club name is already taken.");
-      var j=await rq("/auth/v1/signup",{method:"POST",body:{email:email,password:pw}});
-      if(!j.access_token)throw Error("Email confirmation is ON in Supabase. Turn it off (Authentication settings) for this app, then register again.");
-      SES={token:j.access_token,id:j.user.id,email:email};lsSet("mf_live",JSON.stringify(SES));
-      await live.ins("clubs",{id:j.user.id,name:name,city:city});
-    },
-    "in":async function(email,pw){var j=await rq("/auth/v1/token?grant_type=password",{method:"POST",body:{email:email,password:pw}});SES={token:j.access_token,id:j.user.id,email:email};lsSet("mf_live",JSON.stringify(SES))},
-    out:function(){SES=null;lsSet("mf_live","null")}
+    me:()=>SES,
+    up:async(email,pw,name,city,kind)=>{
+      var ex=await rq("/rest/v1/clubs?select=id&name=ilike."+encodeURIComponent(name.replace(/[%_*]/g,"")));if(ex.length)throw Error("That name is already taken.");
+      var j=await rq("/auth/v1/signup",{method:"POST",body:{email,password:pw}});
+      if(!j.access_token)throw Error("Email confirmation is ON in Supabase. Turn it off (Authentication settings), then register again.");
+      SES={token:j.access_token,id:j.user.id,email};lsSet("mf_live",JSON.stringify(SES));await live.ins("clubs",{id:j.user.id,name,city,kind})},
+    in:async(email,pw)=>{var j=await rq("/auth/v1/token?grant_type=password",{method:"POST",body:{email,password:pw}});SES={token:j.access_token,id:j.user.id,email};lsSet("mf_live",JSON.stringify(SES))},
+    out:()=>{SES=null;lsSet("mf_live","null")}
   }
 };
 var D=LIVE?live:demo;
 
-// ---------- app state ----------
-var st={view:"find",user:null,clubs:[],slots:[],ch:[],priv:null,open:null,msg:""};
-var club=function(id){return st.clubs.find(function(c){return c.id===id})||{name:"Unknown club",city:""}};
+// ---------- state ----------
+var st={view:"find",user:null,clubs:[],slots:[],ch:[],bk:[],pay:[],subs:[],priv:null,open:null,msg:"",buy:null,chat:[]};
+var club=id=>st.clubs.find(c=>c.id===id)||{name:"Unknown",city:"",kind:"club"};
+var kindOf=id=>club(id).kind||"club";
+var meRow=()=>st.user?club(st.user.id):null;
+var isGround=()=>!!st.user&&kindOf(st.user.id)==="ground";
+var isAdmin=()=>!!(st.user&&CONFIG.adminEmail&&st.user.email.toLowerCase()===CONFIG.adminEmail.toLowerCase());
+var sub=()=>st.user&&st.subs.find(s=>s.id===st.user.id);
+var isPro=()=>{var s=sub();return !!(s&&s.until>=today())};
+var monthCount=()=>st.ch.filter(c=>st.user&&c.from_club===st.user.id&&String(c.created_at).slice(0,7)===today().slice(0,7)).length;
 async function refresh(){
   st.user=D.auth.me();
-  try{var r=await Promise.all([D.sel("clubs"),D.sel("slots"),D.sel("challenges")]);st.clubs=r[0];st.slots=r[1];st.ch=r[2];
-    var p=st.user?await D.sel("club_private"):[];st.priv=st.user&&p.find(function(x){return x.id===st.user.id})||null}
+  try{var r=await Promise.all(["clubs","slots","challenges","bookings","payments","subs"].map(t=>D.sel(t)));st.clubs=r[0];st.slots=r[1];st.ch=r[2];st.bk=r[3];st.pay=r[4];st.subs=r[5];
+    var p=st.user?await D.sel("club_private"):[];st.priv=st.user&&p.find(x=>x.id===st.user.id)||null}
   catch(e){toast(e.message)}
   draw();
 }
 function need(){if(!st.user){openAuth("reg");toast("Register or log in first.");return false}return true}
+async function act(fn){try{await fn()}catch(e){toast(e.message||"Something went wrong")}await refresh()}
 
 // ---------- drawing ----------
+var byTime=(a,b)=>(a.day+a.time).localeCompare(b.day+b.time);
 function draw(){
-  var u=st.user,mine=u?st.ch.filter(function(c){return c.to_club===u.id&&c.status==="pending"}).length:0;
+  var u=st.user;if(st.view==="admin"&&!isAdmin())st.view="find";
+  var pend=!u?0:isGround()?st.bk.filter(b=>b.ground_id===u.id&&b.status==="pending").length:st.ch.filter(c=>c.to_club===u.id&&c.status==="pending").length;
   $("#authBtn").textContent=u?"Log out":"Log in";$("#authBtn").className=u?"":"p";
-  var bd=$("#bd");bd.textContent=mine;bd.classList.toggle("hidden",!mine);
-  $("#hero").classList.toggle("hidden",!!u||st.view!=="find");
-  $("#demo").classList.toggle("hidden",LIVE);
-  document.querySelectorAll("[data-v]").forEach(function(b){b.classList.toggle("on",b.dataset.v===st.view)});
-  ["find","club","inbox"].forEach(function(v){$("#v-"+v).classList.toggle("hidden",v!==st.view)});
-  var fc=$("#fc"),cur=fc.value,cities=Array.from(new Set(st.clubs.map(function(c){return c.city}))).sort();
-  fc.innerHTML='<option value="">All cities</option>'+cities.map(function(c){return'<option>'+esc(c)+'</option>'}).join("");fc.value=cities.indexOf(cur)>-1?cur:"";
-  drawFind();drawClub();drawInbox();
+  var bd=$("#bd");bd.textContent=pend;bd.classList.toggle("hidden",!pend);
+  $("#tClub").textContent=isGround()?"My ground":"My club";$("#clubH").textContent=isGround()?"My ground":"My club";
+  $("#tAdmin").classList.toggle("hidden",!isAdmin());
+  $("#hero").classList.toggle("hidden",!!u||st.view!=="find");$("#demo").classList.toggle("hidden",LIVE);
+  document.querySelectorAll("[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===st.view));
+  ["find","grounds","agent","club","inbox","plans","admin"].forEach(v=>$("#v-"+v).classList.toggle("hidden",v!==st.view));
+  fillCities("#fc","club");fillCities("#gc","ground");
+  drawFind();drawGrounds();drawAgentShell();drawClub();drawInbox();drawPlans();drawAdmin();
 }
+function fillCities(sel,kind){var f=$(sel),cur=f.value,cs=Array.from(new Set(st.clubs.filter(c=>(c.kind||"club")===kind).map(c=>c.city))).sort();
+  f.innerHTML='<option value="">All cities</option>'+cs.map(c=>"<option>"+esc(c)+"</option>").join("");f.value=cs.indexOf(cur)>-1?cur:""}
 function drawFind(){
   var q=$("#q").value.trim().toLowerCase(),c=$("#fc").value,d=$("#fd").value,t=today();
-  var rows=st.slots.filter(function(s){var cl=club(s.club_id);return !s.taken&&s.day>=t&&(!c||cl.city===c)&&(!d||s.day===d)&&(!q||(cl.name+" "+cl.city).toLowerCase().indexOf(q)>-1)})
-    .sort(function(a,b){return(a.day+a.time).localeCompare(b.day+b.time)});
-  $("#list").innerHTML=rows.length?rows.map(function(s){var cl=club(s.club_id),own=st.user&&s.club_id===st.user.id;
-    return'<div class="row"><div><h3>'+esc(cl.name)+'</h3><small>'+esc(cl.city)+'</small></div><div>'+fmt(s.day)+' · '+esc(s.time)+(s.note?'<small>'+esc(s.note)+'</small>':'')+'</div>'+
+  var rows=st.slots.filter(s=>{var cl=club(s.club_id);return kindOf(s.club_id)==="club"&&!s.taken&&s.day>=t&&(!c||cl.city===c)&&(!d||s.day===d)&&(!q||(cl.name+" "+cl.city).toLowerCase().includes(q))}).sort(byTime);
+  $("#list").innerHTML=rows.length?rows.map(s=>{var cl=club(s.club_id),own=st.user&&s.club_id===st.user.id;
+    return'<div class="row"><div><h3>'+esc(cl.name)+'</h3><small>'+esc(cl.city)+'</small></div><div>'+fmt(s.day)+" · "+esc(s.time)+(s.note?"<small>"+esc(s.note)+"</small>":"")+"</div>"+
     (own?'<span class="tag">Your slot</span>':'<button class="p" data-ch="'+s.id+'">Challenge</button>')+
-    (st.open===s.id?'<div class="comp"><textarea id="cm" rows="2" placeholder="Message (optional): ground, kit, players…">'+esc(st.msg)+'</textarea><button class="p" data-send="'+s.id+'">Send challenge</button><button data-cancel="1">Cancel</button></div>':'')+'</div>'}).join("")
-    :'<div class="empty">No open slots match. '+(st.slots.length?'Try clearing the filters.':'Be the first: register your club and post when you are free.')+'</div>';
+    (st.open===s.id?'<div class="comp"><textarea id="cm" rows="2" placeholder="Message (optional)">'+esc(st.msg)+'</textarea><button class="p" data-send="'+s.id+'">Send challenge</button><button data-cancel="1">Cancel</button></div>':"")+"</div>"}).join("")
+    :'<div class="empty">No open slots match. '+(st.slots.length?"Try clearing the filters.":"Be the first: register your club and post when you are free.")+"</div>";
+}
+function drawGrounds(){
+  var c=$("#gc").value,d=$("#gd").value,t=today();
+  var rows=st.slots.filter(s=>{var g=club(s.club_id);return kindOf(s.club_id)==="ground"&&!s.taken&&s.day>=t&&(!c||g.city===c)&&(!d||s.day===d)}).sort(byTime);
+  $("#glist").innerHTML=rows.length?rows.map(s=>{var g=club(s.club_id);
+    return'<div class="row"><div><h3>'+esc(g.name)+"</h3><small>"+esc(g.city)+(g.address?" · "+esc(g.address):"")+(g.price?" · "+esc(g.price):"")+"</small></div><div>"+fmt(s.day)+" · "+esc(s.time)+(s.note?"<small>"+esc(s.note)+"</small>":"")+
+    '</div><div style="display:flex;gap:6px;flex-wrap:wrap">'+(g.contact?'<a class="btn" style="padding:8px 14px;border:1px solid var(--line);border-radius:99px;color:var(--fg)" target="_blank" rel="noopener" href="'+esc(waLink(g.contact,"Hello, is your ground free on "+fmt(s.day)+" at "+s.time+" for a football match?"))+'">WhatsApp</a>':"")+
+    (st.user&&!isGround()?'<button class="p" data-bk="'+s.id+'">Request</button>':"")+"</div></div>"}).join("")
+    :'<div class="empty">No grounds with free time yet. Ground officials: register as a ground and post your free hours.</div>';
 }
 function drawClub(){
   var b=$("#clubBody"),u=st.user;
-  if(!u){b.innerHTML='<div class="empty">Log in to manage your club.</div>';return}
-  var me=club(u.id),sl=st.slots.filter(function(s){return s.club_id===u.id}).sort(function(a,b){return(a.day+a.time).localeCompare(b.day+b.time)});
-  var focus=document.activeElement&&document.activeElement.id;
-  if(b.dataset.u===u.id&&b.querySelector("#pCity")){ // keep inputs, refresh slot list only
-    $("#slotList").innerHTML=slotRows(sl);return}
+  if(!u){b.innerHTML='<div class="empty">Log in to manage your account.</div>';return}
+  var me=club(u.id),g=isGround(),sl=st.slots.filter(s=>s.club_id===u.id).sort(byTime);
+  if(b.dataset.u===u.id&&b.querySelector("#pCity")){$("#slotList").innerHTML=slotRows(sl);return}
   b.dataset.u=u.id;
-  b.innerHTML='<div class="card"><h3 style="margin:0 0 10px">'+esc(me.name)+'</h3><div class="form"><label>City<input id="pCity" value="'+esc(me.city)+'"></label><label>Contact phone (shared only when a match is agreed)<input id="pPhone" type="tel" value="'+esc(st.priv&&st.priv.phone||"")+'" placeholder="03xx xxxxxxx"></label><button class="p" id="pSave">Save</button></div></div>'+
-   '<div class="card"><h3 style="margin:0 0 10px">Post when you are free</h3><div class="form"><label>Date<input id="sDay" type="date" min="'+today()+'"></label><label>Kick-off time<input id="sTime" type="time"></label><label>Note<input id="sNote" placeholder="Ground, 11-a-side…" maxlength="80"></label><button class="p" id="sAdd">Add slot</button></div></div>'+
-   '<h3>Your slots</h3><div id="slotList">'+slotRows(sl)+'</div>';
+  b.innerHTML='<div class="card"><h3 style="margin:0 0 10px">'+esc(me.name)+(sub()&&isPro()?' <span class="tag accepted">Pro until '+esc(sub().until)+"</span>":"")+'</h3><div class="form"><label>City<input id="pCity" value="'+esc(me.city)+'"></label>'+
+   (g?'<label>Address<input id="pAddr" value="'+esc(me.address||"")+'"></label><label>Price (e.g. PKR 3000/hour)<input id="pPrice" value="'+esc(me.price||"")+'"></label><label>Public contact / WhatsApp<input id="pPhone" type="tel" value="'+esc(me.contact||"")+'"></label>'
+     :'<label>Contact phone (shared only when a match is agreed)<input id="pPhone" type="tel" value="'+esc(st.priv&&st.priv.phone||"")+'" placeholder="03xx xxxxxxx"></label>')+'<button class="p" id="pSave">Save</button></div></div>'+
+   '<div class="card"><h3 style="margin:0 0 10px">'+(g?"Post free ground time":"Post when you are free")+'</h3><div class="form"><label>Date<input id="sDay" type="date" min="'+today()+'"></label><label>Start time<input id="sTime" type="time"></label><label>Note<input id="sNote" placeholder="'+(g?"Until 19:00, floodlights":"Ground, 11-a-side")+'" maxlength="80"></label><button class="p" id="sAdd">Add</button></div></div>'+
+   "<h3>Your slots</h3><div id=\"slotList\">"+slotRows(sl)+"</div>";
 }
-function slotRows(sl){return sl.length?sl.map(function(s){return'<div class="row" style="grid-template-columns:1fr auto auto"><div>'+fmt(s.day)+' · '+esc(s.time)+(s.note?'<small>'+esc(s.note)+'</small>':'')+'</div><span class="tag '+(s.taken?"accepted":"")+'">'+(s.taken?"Match agreed":"Open")+'</span><button class="d" data-delslot="'+s.id+'">Delete</button></div>'}).join(""):'<div class="empty">No slots yet.</div>'}
-function chRow(c,inc){var s=st.slots.find(function(x){return x.id===c.slot_id}),o=club(inc?c.from_club:c.to_club),ph=c.status==="accepted"?(inc?c.from_phone:c.to_phone):"";
-  return'<div class="row"><div><h3>'+esc(o.name)+'</h3><small>'+esc(o.city)+'</small></div><div>'+(s?fmt(s.day)+" · "+esc(s.time):"Slot removed")+(c.message?'<small>“'+esc(c.message)+'”</small>':'')+(ph?'<small><b>Call: '+esc(ph)+'</b></small>':'')+'</div><div>'+
-  (inc&&c.status==="pending"?'<button class="p" data-acc="'+c.id+'">Accept</button> <button class="d" data-dec="'+c.id+'">Decline</button>':'<span class="tag '+c.status+'">'+c.status+'</span>'+(!inc&&c.status==="pending"?' <button class="d" data-cx="'+c.id+'">Cancel</button>':''))+'</div></div>'}
+function slotRows(sl){return sl.length?sl.map(s=>'<div class="row" style="grid-template-columns:1fr auto auto"><div>'+fmt(s.day)+" · "+esc(s.time)+(s.note?"<small>"+esc(s.note)+"</small>":"")+'</div><span class="tag '+(s.taken?"accepted":"")+'">'+(s.taken?"Agreed":"Open")+'</span><button class="d" data-delslot="'+s.id+'">Delete</button></div>').join(""):'<div class="empty">Nothing posted yet.</div>'}
+function chRow(c,inc){var s=st.slots.find(x=>x.id===c.slot_id),o=club(inc?c.from_club:c.to_club),ph=c.status==="accepted"?(inc?c.from_phone:c.to_phone):"";
+  return'<div class="row"><div><h3>'+esc(o.name)+"</h3><small>"+esc(o.city)+"</small></div><div>"+(s?fmt(s.day)+" · "+esc(s.time):"Slot removed")+(c.message?"<small>“"+esc(c.message)+"”</small>":"")+(ph?"<small><b>Call: "+esc(ph)+"</b></small>":"")+"</div><div>"+
+  (inc&&c.status==="pending"?'<button class="p" data-acc="'+c.id+'">Accept</button> <button class="d" data-dec="'+c.id+'">Decline</button>':'<span class="tag '+c.status+'">'+c.status+"</span>"+(!inc&&c.status==="pending"?' <button class="d" data-cx="'+c.id+'">Cancel</button>':""))+"</div></div>"}
+function bkRow(k,forGround){var s=st.slots.find(x=>x.id===k.slot_id),o=club(forGround?k.club_id:k.ground_id);
+  return'<div class="row"><div><h3>'+esc(o.name)+"</h3><small>"+esc(o.city)+"</small></div><div>"+(s?fmt(s.day)+" · "+esc(s.time):"Slot removed")+(k.message?"<small>“"+esc(k.message)+"”</small>":"")+
+  (forGround?"<small><b>Club phone: "+esc(k.club_phone)+"</b></small>":(k.status==="accepted"&&o.contact?"<small><b>Ground contact: "+esc(o.contact)+"</b></small>":""))+"</div><div>"+
+  (forGround&&k.status==="pending"?'<button class="p" data-bacc="'+k.id+'">Accept</button> <button class="d" data-bdec="'+k.id+'">Decline</button>':'<span class="tag '+k.status+'">'+k.status+"</span>"+(!forGround&&k.status==="pending"?' <button class="d" data-bcx="'+k.id+'">Cancel</button>':""))+"</div></div>"}
 function drawInbox(){
-  var b=$("#inboxBody"),u=st.user;if(!u){b.innerHTML='<div class="empty">Log in to see your challenges.</div>';return}
-  var inc=st.ch.filter(function(c){return c.to_club===u.id}),out=st.ch.filter(function(c){return c.from_club===u.id});
-  b.innerHTML='<h3>Received</h3>'+(inc.length?inc.map(function(c){return chRow(c,true)}).join(""):'<div class="empty">Nothing yet.</div>')+'<h3 style="margin-top:28px">Sent</h3>'+(out.length?out.map(function(c){return chRow(c,false)}).join(""):'<div class="empty">You have not challenged anyone.</div>');
+  var b=$("#inboxBody"),u=st.user;if(!u){b.innerHTML='<div class="empty">Log in to see your requests.</div>';return}
+  if(isGround()){var r=st.bk.filter(k=>k.ground_id===u.id);b.innerHTML="<h3>Ground requests</h3>"+(r.length?r.map(k=>bkRow(k,true)).join(""):'<div class="empty">No requests yet.</div>');return}
+  var inc=st.ch.filter(c=>c.to_club===u.id),out=st.ch.filter(c=>c.from_club===u.id),bk=st.bk.filter(k=>k.club_id===u.id);
+  b.innerHTML="<h3>Challenges received</h3>"+(inc.length?inc.map(c=>chRow(c,true)).join(""):'<div class="empty">Nothing yet.</div>')+'<h3 style="margin-top:28px">Challenges sent</h3>'+(out.length?out.map(c=>chRow(c,false)).join(""):'<div class="empty">You have not challenged anyone.</div>')+'<h3 style="margin-top:28px">Ground requests</h3>'+(bk.length?bk.map(k=>bkRow(k,false)).join(""):'<div class="empty">No ground requested yet.</div>');
+}
+function drawPlans(){
+  var b=$("#plansBody"),u=st.user;
+  if(isGround()){b.innerHTML='<div class="empty">Ground accounts are free. Clubs pay for Match AI and ground requests.</div>';return}
+  var s=sub(),mine=u?st.pay.filter(p=>p.club_id===u.id).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at))):[];
+  var h='<p class="mut">Prices are set in CONFIG and can be changed any time.</p><div class="plans">'+CONFIG.plans.map(p=>{var cur=p.id==="free"?!isPro():(s&&s.plan===p.id&&isPro());
+    return'<div class="plan'+(cur?" cur":"")+'"><b>'+esc(p.name)+'</b><b class="pr">'+(p.price?"PKR "+p.price.toLocaleString("en-US"):"Free")+"</b><small>"+(p.days?p.days+" days":"forever")+"</small><ul>"+p.perks.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>"+
+    (p.id==="free"?'<span class="tag">'+(cur?"Current":"Included")+"</span>":(cur?'<span class="tag accepted">Active until '+esc(s.until)+"</span> ":"")+'<button class="p" data-buy="'+p.id+'">'+(cur?"Renew":"Buy")+"</button>")+"</div>"}).join("")+"</div>";
+  if(st.buy&&u){var p=PLAN(st.buy);h+='<div class="card" style="margin-top:18px"><h3 style="margin:0 0 8px">Pay for '+esc(p.name)+": PKR "+p.price.toLocaleString("en-US")+"</h3><p class=\"mut\" style=\"max-width:none\">1. Send <b>PKR "+p.price.toLocaleString("en-US")+"</b> by "+esc(CONFIG.pay.method)+" to <b>"+esc(CONFIG.pay.account)+"</b> ("+esc(CONFIG.pay.name)+").<br>2. "+esc(CONFIG.pay.note)+"<br>3. Submit below. Your plan turns on once the owner confirms the payment.</p>"+
+    '<div class="form"><label>Your sender number<input id="payFrom" placeholder="03xx xxxxxxx"></label><label>Transaction ID<input id="payTxn" placeholder="e.g. 12345678901"></label><button class="p" id="payGo">I have paid</button><button data-buy="">Cancel</button></div></div>'}
+  if(mine.length)h+='<h3 style="margin-top:28px">Your payments</h3>'+mine.map(p=>'<div class="row" style="grid-template-columns:1fr 1fr auto"><div>'+esc(PLAN(p.plan).name)+"<small>"+esc(p.txn)+"</small></div><div>PKR "+Number(p.amount).toLocaleString("en-US")+'</div><span class="tag '+(p.status==="approved"?"accepted":p.status==="rejected"?"declined":"")+'">'+p.status+"</span></div>").join("");
+  b.innerHTML=h;
+}
+function drawAdmin(){
+  var b=$("#adminBody");if(!isAdmin()){b.innerHTML="";return}
+  var pend=st.pay.filter(p=>p.status==="pending"),ok=st.pay.filter(p=>p.status==="approved"),tot=ok.reduce((a,p)=>a+Number(p.amount),0);
+  b.innerHTML='<div class="card">Approved payments: <b>'+ok.length+"</b> · Total: <b>PKR "+tot.toLocaleString("en-US")+"</b> · Active Pro clubs: <b>"+st.subs.filter(s=>s.until>=today()).length+"</b></div><h3>Waiting for your check</h3>"+
+   (pend.length?pend.map(p=>'<div class="row"><div><h3>'+esc(club(p.club_id).name)+"</h3><small>"+esc(PLAN(p.plan).name)+" · PKR "+Number(p.amount).toLocaleString("en-US")+'</small></div><div>Txn: <b>'+esc(p.txn)+"</b><small>From: "+esc(p.sender)+'</small></div><div><button class="p" data-pok="'+p.id+'">Approve</button> <button class="d" data-pno="'+p.id+'">Reject</button></div></div>').join(""):'<div class="empty">No pending payments. Check your Easypaisa/JazzCash/bank app, then approve the matching transaction ID.</div>');
 }
 
+// ---------- Match AI ----------
+function drawAgentShell(){
+  var pro=isPro(),lock=$("#agLock");
+  lock.classList.toggle("hidden",pro);$("#agBox").classList.toggle("hidden",!pro);
+  if(!pro){lock.innerHTML="<h3>Match AI is part of Club Pro</h3><p class=\"mut\" style=\"margin:0 auto 14px\">It finds teams free when you are, suggests grounds with free time, and sends the requests for you.</p>"+(isGround()?"<p>Ground accounts do not need it.</p>":'<button class="p" data-v="plans">See plans</button>');return}
+  if(!st.chat.length)st.chat.push({who:"ai",text:"Hi, I am Match AI. I only use what is on this site: clubs, their free slots and grounds with free time.\nTry: “evening match in Lahore on saturday” or “grounds free tomorrow”.",acts:[]});
+  drawChat();
+}
+function drawChat(){var c=$("#chat");c.innerHTML=st.chat.map(m=>'<div class="bub '+(m.who==="me"?"me":"")+'">'+esc(m.text)+((m.acts||[]).length?'<div class="acts">'+m.acts.map(a=>a.href?'<a class="btn" style="border:1px solid var(--line);border-radius:99px;color:var(--fg)" target="_blank" rel="noopener" href="'+esc(a.href)+'">'+esc(a.l)+"</a>":'<button class="p" data-'+a.a+'="'+a.v+'">'+esc(a.l)+"</button>").join("")+"</div>":"")+"</div>").join("");c.scrollTop=c.scrollHeight}
+function parse(t){var f={},cs=Array.from(new Set(st.clubs.map(c=>c.city)));f.city=cs.find(c=>c&&t.includes(c.toLowerCase()))||"";
+  var days=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"],iso=t.match(/\d{4}-\d{2}-\d{2}/);
+  if(iso)f.day=iso[0];else if(/today/.test(t))f.day=today();else if(/tomorrow/.test(t))f.day=addDays(today(),1);
+  else{for(var i=0;i<7;i++)if(t.includes(days[i])||new RegExp("\\b"+days[i].slice(0,3)+"\\b").test(t)){f.day=addDays(today(),(i-new Date().getDay()+7)%7);break}
+    if(!f.day&&/weekend/.test(t))f.weekend=true}
+  if(/morning/.test(t))f.part=[0,12];else if(/afternoon/.test(t))f.part=[12,16];else if(/evening|night/.test(t))f.part=[16,24];return f}
+function slotOK(s,f,kind){var c=club(s.club_id);return !s.taken&&s.day>=today()&&kindOf(s.club_id)===kind&&(!f.city||c.city.toLowerCase()===f.city.toLowerCase())&&(!f.day||s.day===f.day)&&(!f.weekend||[0,6].includes(new Date(s.day+"T00:00").getDay()))&&(!f.part||(hr(s.time)>=f.part[0]&&hr(s.time)<f.part[1]))}
+var slotLine=s=>club(s.club_id).name+" ("+club(s.club_id).city+"), "+fmt(s.day)+" "+s.time;
+function addGround(o,lines,acts){var city=club(o.club_id).city,g=st.slots.filter(s=>slotOK(s,{day:o.day,city:city},"ground")).sort(byTime)[0];
+  if(g){var gc=club(g.club_id);lines.push("   Ground free: "+slotLine(g)+(gc.price?", "+gc.price:""));acts.push({l:"Request "+gc.name,a:"agbk",v:g.id});if(gc.contact)acts.push({l:"WhatsApp "+gc.name,href:waLink(gc.contact,"Hello, is your ground free on "+fmt(o.day)+" around "+g.time+" for a football match?")})}
+  else lines.push("   No ground listed free that day in "+city+".")}
+function agentLocal(text){
+  var t=text.toLowerCase(),f=parse(t),u=st.user.id,lines=[],acts=[];
+  if(/accepted|confirmed|my match/.test(t)){
+    var a=st.ch.filter(c=>c.status==="accepted"&&(c.from_club===u||c.to_club===u));
+    if(!a.length)return{text:"You have no accepted matches yet. Ask me to find a match first.",acts:[]};
+    lines.push("Your agreed matches. Next step is the ground:");a.forEach(c=>{var s=st.slots.find(x=>x.id===c.slot_id);if(!s)return;lines.push("• vs "+club(c.from_club===u?c.to_club:c.from_club).name+": "+fmt(s.day)+" "+s.time);addGround(s,lines,acts)});return{text:lines.join("\n"),acts}}
+  if(/ground|pitch|venue/.test(t)){
+    var g=st.slots.filter(s=>slotOK(s,f,"ground")).sort(byTime).slice(0,4);
+    if(!g.length)return{text:"No grounds with free time match that"+(f.city?" in "+cap(f.city):"")+". Try another day or city.",acts:[]};
+    lines.push("Grounds with free time:");g.forEach(s=>{var gc=club(s.club_id);lines.push("• "+slotLine(s)+(gc.price?", "+gc.price:""));acts.push({l:"Request "+gc.name+" "+fmt(s.day),a:"agbk",v:s.id});if(gc.contact)acts.push({l:"WhatsApp "+gc.name,href:waLink(gc.contact,"Hello, is your ground free on "+fmt(s.day)+" at "+s.time+" for a football match?")})});return{text:lines.join("\n"),acts}}
+  var open=st.slots.filter(s=>slotOK(s,f,"club")&&s.club_id!==u),mine=st.slots.filter(s=>s.club_id===u&&!s.taken&&s.day>=today()),pairs=[];
+  mine.forEach(m=>open.forEach(o=>{if(o.day===m.day&&Math.abs(hr(o.time)-hr(m.time))<=2)pairs.push({m,o})}));
+  if(pairs.length){lines.push("Dates where you and another club are both free:");pairs.sort((x,y)=>byTime(x.o,y.o)).slice(0,3).forEach((p,i)=>{lines.push((i+1)+". "+slotLine(p.o)+" (you are free at "+p.m.time+")");acts.push({l:"Challenge "+club(p.o.club_id).name,a:"agch",v:p.o.id});addGround(p.o,lines,acts)})}
+  else if(open.length){lines.push("Open teams"+(f.city?" in "+cap(f.city):"")+(mine.length?"":" (post your own free slot in My club to get exact date matches)")+":");open.sort(byTime).slice(0,3).forEach((o,i)=>{lines.push((i+1)+". "+slotLine(o));acts.push({l:"Challenge "+club(o.club_id).name,a:"agch",v:o.id});addGround(o,lines,acts)})}
+  else lines.push("No open teams match that. Try another city or day, or say “grounds free tomorrow”.");
+  return{text:lines.join("\n"),acts}}
+async function agentSend(text){
+  text=text.trim();if(!text)return;st.chat.push({who:"me",text});drawChat();var r;
+  if(CONFIG.agentUrl){try{var x=await fetch(CONFIG.agentUrl,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+(SES&&SES.token||"")},body:JSON.stringify({message:text,history:st.chat.slice(-8).map(m=>({role:m.who==="me"?"user":"assistant",content:m.text}))})});if(x.ok){var j=await x.json();if(j.text)r={text:j.text,acts:[]}}}catch(e){}}
+  if(!r)r=agentLocal(text);st.chat.push({who:"ai",text:r.text,acts:r.acts});drawChat()}
+
 // ---------- actions ----------
-async function act(fn){try{await fn()}catch(e){toast(e.message||"Something went wrong")}await refresh()}
-document.addEventListener("click",function(e){
+async function sendChallenge(sid,msg){
+  if(!st.user)throw Error("Log in first.");if(isGround())throw Error("Ground accounts cannot challenge.");
+  if(!st.priv||!st.priv.phone){st.view="club";throw Error("Add your contact phone in My club first.")}
+  var s=st.slots.find(x=>x.id===sid);if(!s||s.taken)throw Error("That slot is no longer open.");
+  if(st.ch.some(c=>c.slot_id===sid&&c.from_club===st.user.id&&c.status==="pending"))throw Error("You already challenged for this slot.");
+  if(!isPro()&&monthCount()>=FREE_CH){st.view="plans";throw Error("Free plan: "+FREE_CH+" challenges a month. Upgrade in Plans.")}
+  await D.ins("challenges",{from_club:st.user.id,to_club:s.club_id,slot_id:sid,message:(msg||"").slice(0,200),from_phone:st.priv.phone,status:"pending"});toast("Challenge sent.")}
+async function requestGround(sid){
+  if(!st.user)throw Error("Log in first.");if(isGround())throw Error("Ground accounts cannot request grounds.");
+  if(!isPro()){st.view="plans";throw Error("Requesting grounds is part of Club Pro.")}
+  if(!st.priv||!st.priv.phone){st.view="club";throw Error("Add your contact phone in My club first.")}
+  var s=st.slots.find(x=>x.id===sid);if(!s||s.taken)throw Error("That ground slot is no longer free.");
+  if(st.bk.some(k=>k.slot_id===sid&&k.club_id===st.user.id&&k.status==="pending"))throw Error("You already requested this slot.");
+  await D.ins("bookings",{club_id:st.user.id,ground_id:s.club_id,slot_id:sid,message:"Match request from "+meRow().name,club_phone:st.priv.phone,status:"pending"});toast("Ground requested. The official will reply in Requests.")}
+document.addEventListener("click",e=>{
   var t=e.target.closest("button");if(!t)return;var d=t.dataset;
-  if(d.v){st.view=d.v;if(d.v!=="find"&&!st.user){openAuth("log")}draw();return}
+  if(d.v){st.view=d.v;if(["club","inbox"].includes(d.v)&&!st.user)openAuth("log");draw();return}
+  if(d.chip){agentSend(d.chip);return}
   if(d.ch){if(!need())return;st.open=d.ch;st.msg="";draw();var m=$("#cm");if(m)m.focus();return}
   if(d.cancel){st.open=null;draw();return}
-  if(d.send)act(async function(){if(!st.priv||!st.priv.phone){st.view="club";throw Error("Add your contact phone in My club first.")}
-    var s=st.slots.find(function(x){return x.id===d.send});if(!s||s.taken)throw Error("That slot is no longer open.");
-    if(st.ch.some(function(c){return c.slot_id===s.id&&c.from_club===st.user.id&&c.status==="pending"}))throw Error("You already challenged for this slot.");
-    await D.ins("challenges",{from_club:st.user.id,to_club:s.club_id,slot_id:s.id,message:st.msg.slice(0,200),from_phone:st.priv.phone,status:"pending"});st.open=null;st.view="inbox";toast("Challenge sent.")});
-  if(d.acc)act(async function(){if(!st.priv||!st.priv.phone){st.view="club";throw Error("Add your contact phone in My club first.")}
-    var c=st.ch.find(function(x){return x.id===d.acc});var s=st.slots.find(function(x){return x.id===c.slot_id});if(!s||s.taken)throw Error("That slot is no longer open.");
+  if(d.send)act(async()=>{await sendChallenge(d.send,st.msg);st.open=null;st.view="inbox"});
+  if(d.agch)act(async()=>{await sendChallenge(d.agch,"Sent via Match AI");st.chat.push({who:"ai",text:"Done. Challenge sent. I will show it under Requests.",acts:[]})});
+  if(d.agbk||d.bk){var id=d.agbk||d.bk;if(d.bk&&!need())return;act(async()=>{await requestGround(id);if(d.agbk)st.chat.push({who:"ai",text:"Ground requested. The official will reply under Requests.",acts:[]})})}
+  if(d.acc)act(async()=>{if(!st.priv||!st.priv.phone){st.view="club";throw Error("Add your contact phone in My club first.")}
+    var c=st.ch.find(x=>x.id===d.acc),s=st.slots.find(x=>x.id===c.slot_id);if(!s||s.taken)throw Error("That slot is no longer open.");
     await D.upd("challenges",c.id,{status:"accepted",to_phone:st.priv.phone});await D.upd("slots",s.id,{taken:true});
-    for(var o of st.ch.filter(function(x){return x.slot_id===s.id&&x.status==="pending"&&x.id!==c.id}))await D.upd("challenges",o.id,{status:"declined"});toast("Match agreed. Call them to confirm.")});
-  if(d.dec)act(function(){return D.upd("challenges",d.dec,{status:"declined"})});
-  if(d.cx)act(function(){return D.del("challenges",d.cx)});
-  if(d.delslot)act(function(){return D.del("slots",d.delslot)});
-  if(t.id==="pSave")act(async function(){var city=$("#pCity").value.trim(),ph=$("#pPhone").value.trim();if(!city)throw Error("City is required.");if(ph.replace(/\D/g,"").length<7)throw Error("Enter a valid phone number.");
-    await D.upd("clubs",st.user.id,{city:city});if(st.priv)await D.upd("club_private",st.user.id,{phone:ph});else await D.ins("club_private",{id:st.user.id,phone:ph});toast("Saved.")});
-  if(t.id==="sAdd")act(async function(){var day=$("#sDay").value,tm=$("#sTime").value;if(!day||!tm)throw Error("Pick a date and time.");if(day<today())throw Error("That date is in the past.");
-    await D.ins("slots",{club_id:st.user.id,day:day,time:tm,note:$("#sNote").value.trim(),taken:false});$("#clubBody").dataset.u="";toast("Slot added.")});
+    for(var o of st.ch.filter(x=>x.slot_id===s.id&&x.status==="pending"&&x.id!==c.id))await D.upd("challenges",o.id,{status:"declined"});toast("Match agreed. Ask Match AI for a ground.")});
+  if(d.dec)act(()=>D.upd("challenges",d.dec,{status:"declined"}));
+  if(d.cx)act(()=>D.del("challenges",d.cx));
+  if(d.bacc)act(async()=>{var k=st.bk.find(x=>x.id===d.bacc),s=st.slots.find(x=>x.id===k.slot_id);if(!s||s.taken)throw Error("That slot is no longer free.");
+    await D.upd("bookings",k.id,{status:"accepted"});await D.upd("slots",s.id,{taken:true});
+    for(var o of st.bk.filter(x=>x.slot_id===s.id&&x.status==="pending"&&x.id!==k.id))await D.upd("bookings",o.id,{status:"declined"});toast("Booking accepted. Call the club to confirm.")});
+  if(d.bdec)act(()=>D.upd("bookings",d.bdec,{status:"declined"}));
+  if(d.bcx)act(()=>D.del("bookings",d.bcx));
+  if(d.delslot)act(()=>D.del("slots",d.delslot));
+  if(d.buy!==undefined&&t.hasAttribute("data-buy")){if(!need())return;st.buy=d.buy||null;draw();return}
+  if(t.id==="payGo")act(async()=>{var p=PLAN(st.buy),from=$("#payFrom").value.trim(),tx=$("#payTxn").value.trim();if(from.replace(/\D/g,"").length<7)throw Error("Enter the number you paid from.");if(tx.length<6)throw Error("Enter the transaction ID.");
+    await D.ins("payments",{club_id:st.user.id,plan:p.id,amount:p.price,txn:tx,sender:from,status:"pending"});st.buy=null;toast("Submitted. Your plan turns on after the owner confirms.")});
+  if(d.pok)act(async()=>{var p=st.pay.find(x=>x.id===d.pok),pl=PLAN(p.plan),cur=st.subs.find(s=>s.id===p.club_id),base=cur&&cur.until>today()?cur.until:today(),until=addDays(base,pl.days);
+    if(cur)await D.upd("subs",cur.id,{plan:pl.id,until});else await D.ins("subs",{id:p.club_id,plan:pl.id,until});await D.upd("payments",p.id,{status:"approved"});toast("Approved. Active until "+until+".")});
+  if(d.pno)act(()=>D.upd("payments",d.pno,{status:"rejected"}));
+  if(t.id==="pSave")act(async()=>{var city=$("#pCity").value.trim(),ph=$("#pPhone").value.trim();if(!city)throw Error("City is required.");if(ph.replace(/\D/g,"").length<7)throw Error("Enter a valid phone number.");
+    if(isGround())await D.upd("clubs",st.user.id,{city,address:$("#pAddr").value.trim(),price:$("#pPrice").value.trim(),contact:ph});
+    else{await D.upd("clubs",st.user.id,{city});if(st.priv)await D.upd("club_private",st.user.id,{phone:ph});else await D.ins("club_private",{id:st.user.id,phone:ph})}toast("Saved.")});
+  if(t.id==="sAdd")act(async()=>{var day=$("#sDay").value,tm=$("#sTime").value;if(!day||!tm)throw Error("Pick a date and time.");if(day<today())throw Error("That date is in the past.");
+    await D.ins("slots",{club_id:st.user.id,day,time:tm,note:$("#sNote").value.trim(),taken:false});$("#clubBody").dataset.u="";toast("Added.")});
 });
-document.addEventListener("input",function(e){if(e.target.id==="cm")st.msg=e.target.value;if(["q","fc","fd"].indexOf(e.target.id)>-1)drawFind()});
-$("#fclr").onclick=function(){$("#q").value="";$("#fc").value="";$("#fd").value="";drawFind()};
-$("#heroFind").onclick=function(){$("#v-find").scrollIntoView({behavior:"smooth"})};
-$("#heroReg").onclick=function(){openAuth("reg")};
-$("#authBtn").onclick=function(){if(st.user){D.auth.out();st.view="find";$("#clubBody").dataset.u="";refresh();toast("Logged out.")}else openAuth("log")};
+document.addEventListener("input",e=>{var i=e.target.id;if(i==="cm")st.msg=e.target.value;if(["q","fc","fd"].includes(i))drawFind();if(["gc","gd"].includes(i))drawGrounds()});
+$("#agSend").onclick=()=>{var i=$("#agIn");var v=i.value;i.value="";agentSend(v)};
+$("#agIn").addEventListener("keydown",e=>{if(e.key==="Enter")$("#agSend").click()});
+$("#fclr").onclick=()=>{$("#q").value="";$("#fc").value="";$("#fd").value="";drawFind()};
+$("#gclr").onclick=()=>{$("#gc").value="";$("#gd").value="";drawGrounds()};
+$("#heroFind").onclick=()=>$("#v-find").scrollIntoView({behavior:"smooth"});
+$("#heroReg").onclick=()=>openAuth("reg");
+$("#authBtn").onclick=()=>{if(st.user){D.auth.out();st.view="find";st.chat=[];st.buy=null;$("#clubBody").dataset.u="";refresh();toast("Logged out.")}else openAuth("log")};
 
 // ---------- auth modal ----------
 var mode="reg";
-function openAuth(m){mode=m;$("#auth").classList.remove("hidden");$("#msg").textContent="";
-  $("#tReg").classList.toggle("on",m==="reg");$("#tLog").classList.toggle("on",m==="log");
-  $("#aName").classList.toggle("hidden",m!=="reg");$("#aCity").classList.toggle("hidden",m!=="reg");$("#aGo").textContent=m==="reg"?"Create club":"Log in"}
-$("#tReg").onclick=function(){openAuth("reg")};$("#tLog").onclick=function(){openAuth("log")};
-$("#xAuth").onclick=function(){$("#auth").classList.add("hidden")};
-$("#aGo").onclick=async function(){
-  var n=$("#aName").value.trim(),c=$("#aCity").value.trim(),m=$("#aMail").value.trim(),p=$("#aPass").value,msg=$("#msg");
-  if(mode==="reg"&&(n.length<3||!c)){msg.textContent="Enter a club name (3+ characters) and a city.";return}
+function openAuth(m){mode=m;$("#auth").classList.remove("hidden");$("#msg").textContent="";$("#tReg").classList.toggle("on",m==="reg");$("#tLog").classList.toggle("on",m==="log");
+  ["#aKind","#aName","#aCity"].forEach(s=>$(s).classList.toggle("hidden",m!=="reg"));$("#aGo").textContent=m==="reg"?"Create account":"Log in"}
+$("#tReg").onclick=()=>openAuth("reg");$("#tLog").onclick=()=>openAuth("log");$("#xAuth").onclick=()=>$("#auth").classList.add("hidden");
+$("#aGo").onclick=async()=>{
+  var n=$("#aName").value.trim(),c=$("#aCity").value.trim(),m=$("#aMail").value.trim(),p=$("#aPass").value,k=$("#aKind").value,msg=$("#msg");
+  if(mode==="reg"&&(n.length<3||!c)){msg.textContent="Enter a name (3+ characters) and a city.";return}
   if(!/^\S+@\S+\.\S+$/.test(m)){msg.textContent="Enter a valid email.";return}
   if(p.length<6){msg.textContent="Password must be 6+ characters.";return}
   $("#aGo").disabled=true;msg.textContent="";
-  try{if(mode==="reg")await D.auth.up(m,p,n,c);else await D.auth["in"](m,p);
-    $("#auth").classList.add("hidden");$("#aPass").value="";$("#clubBody").dataset.u="";st.view=mode==="reg"?"club":"find";await refresh();toast(mode==="reg"?"Club created. Add your phone and a slot.":"Welcome back.")}
+  try{if(mode==="reg")await D.auth.up(m,p,n,c,k);else await D.auth.in(m,p);
+    $("#auth").classList.add("hidden");$("#aPass").value="";$("#clubBody").dataset.u="";st.view=mode==="reg"?"club":"find";await refresh();toast(mode==="reg"?"Account created. Add your phone and your free times.":"Welcome back.")}
   catch(e){msg.textContent=e.message}
   $("#aGo").disabled=false};
 
 // ---------- demo helpers ----------
-$("#seed").onclick=function(){act(async function(){var d=new Date(),mk=function(n){var x=new Date(d.getTime()+n*864e5);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
-  var L=[["Sample FC (demo)","Sialkot","17:00",2],["Example United (demo)","Lahore","18:30",3],["Demo Strikers (demo)","Islamabad","16:00",5]];
-  for(var i=0;i<L.length;i++){if(taken(L[i][0]))continue;var c=await demo.ins("clubs",{name:L[i][0],city:L[i][1]});await demo.ins("slots",{club_id:c.id,day:mk(L[i][3]),time:L[i][2],note:"Sample slot",taken:false})}toast("Sample clubs added.")})};
-$("#reset").onclick=function(){S={users:[],clubs:[],club_private:[],slots:[],challenges:[],session:null};save();$("#clubBody").dataset.u="";st.view="find";refresh();toast("Demo data cleared.")};
+$("#seed").onclick=()=>act(async()=>{var mk=n=>addDays(today(),n);
+  var L=[["Sample FC (demo)","Sialkot","17:00",2,"club"],["Example United (demo)","Lahore","18:30",3,"club"],["Demo Strikers (demo)","Lahore","16:00",3,"club"],["Demo Ground Lahore (demo)","Lahore","17:00",3,"ground"],["Demo Turf Sialkot (demo)","Sialkot","17:00",2,"ground"]];
+  for(var i=0;i<L.length;i++){if(nameTaken(L[i][0]))continue;var g=L[i][4]==="ground",c=await demo.ins("clubs",{name:L[i][0],city:L[i][1],kind:L[i][4],address:g?"Main Road (demo)":"",price:g?"PKR 3000/hour":"",contact:g?"0300 0000000":""});
+    await demo.ins("slots",{club_id:c.id,day:mk(L[i][3]),time:L[i][2],note:g?"Until 19:00, floodlights":"Sample slot",taken:false})}toast("Sample data added.")});
+$("#reset").onclick=()=>{S={users:[],clubs:[],club_private:[],slots:[],challenges:[],bookings:[],payments:[],subs:[],session:null};save();$("#clubBody").dataset.u="";st.view="find";st.chat=[];st.buy=null;refresh();toast("Demo data cleared.")};
 
 // ---------- 3D ball ----------
 (function(){if(!window.THREE)return;var cv=$("#gl"),r;try{r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true})}catch(e){return}
